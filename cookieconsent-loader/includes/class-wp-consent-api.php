@@ -88,6 +88,17 @@ class CCLOAD_WP_Consent_API {
      * @return array
      */
     public function get_category_mapping() {
-        return get_option('ccload_wp_consent_api_mapping', []);
+        return $this->sanitize_mapping(get_option('ccload_wp_consent_api_mapping', []));
+    }
+
+    public function sanitize_mapping($input) {
+        $allowed = $this->get_wp_consent_api_categories();
+        $mapping = [];
+        foreach ((array) $input as $name => $value) {
+            if (preg_match('/^[a-zA-Z0-9_.-]+$/D', $name) && is_string($value) && isset($allowed[$value])) {
+                $mapping[$name] = $value;
+            }
+        }
+        return $mapping;
     }
 }

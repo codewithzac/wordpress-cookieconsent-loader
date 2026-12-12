@@ -6,12 +6,8 @@ class CCLOAD_Admin_Page {
     protected $releases;
 
     public function __construct() {
-        // We need access to the GitHub updater here.
-        // A simple way: global or make it accessible via a global variable.
-        // For this example, let's assume we can create a new instance.
         $this->github_updater = new CCLOAD_GitHub_Updater([
             'repo_url' => 'https://api.github.com/repos/orestbida/cookieconsent',
-            'plugin_dir' => CCLOAD_PLUGIN_DIR,
             'assets_dir' => CCLOAD_ASSETS_DIR
         ]);
     }
@@ -35,7 +31,7 @@ class CCLOAD_Admin_Page {
 
     public function register_settings() {
         // Register a setting for role-based loading
-        register_setting('ccload_options_group', 'ccload_display_for_roles', [
+        register_setting('ccload_display_group', 'ccload_display_for_roles', [
             'type' => 'array',
             'sanitize_callback' => [$this, 'sanitize_roles_setting'],
             'default' => [
@@ -46,9 +42,9 @@ class CCLOAD_Admin_Page {
 
 
         // Register a setting for the WP Consent API mapping
-        register_setting('ccload_options_group', 'ccload_wp_consent_api_mapping', [
+        register_setting('ccload_mapping_group', 'ccload_wp_consent_api_mapping', [
             'type' => 'array',
-            'sanitize_callback' => null, // No sanitization needed for this array
+            'sanitize_callback' => [new CCLOAD_WP_Consent_API(), 'sanitize_mapping'],
             'default' => []
         ]);
 
@@ -131,93 +127,13 @@ class CCLOAD_Admin_Page {
         wp_enqueue_script('codemirror-lint-js', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/lint/lint.js', ['codemirror-js'], null, true);
         wp_enqueue_script('jshint', 'https://cdn.jsdelivr.net/npm/jshint@2.13.6/dist/jshint.js', [], null, true);
         wp_enqueue_script('codemirror-js-lint', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/lint/javascript-lint.js', ['codemirror-mode-js', 'codemirror-lint-js', 'jshint'], null, true);
-        //wp_enqueue_script('csslint', 'https://cdn.jsdelivr.net/npm/csslint@1.0.5/dist/csslint.js', [], null, true);
-        //wp_enqueue_script('codemirror-css-lint', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/lint/css-lint.js', ['codemirror-mode-css', 'codemirror-lint-js', 'csslint'], null, true);
-        
-        wp_add_inline_script('codemirror-js', $this->get_inline_editor_init_js());
-    }
-
-    protected function get_inline_editor_init_js() {
-        $current_mapping = get_option('ccload_wp_consent_api_mapping', []);
-        $wp_api_categories = (new CCLOAD_WP_Consent_API())->get_wp_consent_api_categories();
-
-        $json_current_mapping = json_encode($current_mapping);
-        $json_wp_api_categories = json_encode($wp_api_categories);
-
-        return "
-        jQuery(document).ready(function($){
-            var jsEditor = CodeMirror.fromTextArea(document.getElementById('ccload_config_js'), {
-                lineNumbers: true,
-                mode: 'javascript',
-                gutters: ['CodeMirror-lint-markers'],
-                lint: true
-            });
-            var cssEditor = CodeMirror.fromTextArea(document.getElementById('ccload_custom_css'), {
-                lineNumbers: true,
-                mode: 'css',
-                gutters: ['CodeMirror-lint-markers']
-            });
-
-            // WP Consent API Mapping Logic
-            function updateConsentMappingTable() {
-                var configJs = jsEditor.getValue();
-                var categories = [];
-                try {
-                    // A safer way to extract the object
-                    var startIndex = configJs.indexOf('categories: {');
-                    if (startIndex === -1) throw new Error('Categories not found');
-                    
-                    var openBraces = 1;
-                    var endIndex = -1;
-                    for (var i = startIndex + 14; i < configJs.length; i++) {
-                        if (configJs[i] === '{') openBraces++;
-                        if (configJs[i] === '}') openBraces--;
-                        if (openBraces === 0) {
-                            endIndex = i;
-                            break;
-                        }
-                    }
-                    if (endIndex === -1) throw new Error('Could not find closing brace for categories');
-
-                    var catStr = configJs.substring(startIndex + 12, endIndex + 1);
-                    var configCategories = eval('(' + catStr + ')');
-
-                    if (typeof configCategories === 'object') {
-                        for (var key in configCategories) {
-                            if (!configCategories[key].readOnly) {
-                                categories.push(key);
-                            }
-                        }
-                    }
-                } catch (e) {
-                    console.error('Error parsing CookieConsent config:', e);
-                }
-
-                var tableBody = $('#ccload-consent-api-mapping-table tbody');
-                tableBody.empty();
-                if (categories.length > 0) {
-                    var currentMapping = {$json_current_mapping};
-                    var wpApiCategories = {$json_wp_api_categories};
-
-                    categories.forEach(function(cat) {
-                        var row = '<tr><th>' + cat + '</th><td><select name=\"ccload_wp_consent_api_mapping[' + cat + ']\">';
-                        row += '<option value=\"\">' + 'Do not map' + '</option>';
-                        for (var wpCat in wpApiCategories) {
-                            var selected = (currentMapping[cat] === wpCat) ? ' selected' : '';
-                            row += '<option value=\"' + wpCat + '\"' + selected + '>' + wpApiCategories[wpCat] + '</option>';
-                        }
-                        row += '</select></td></tr>';
-                        tableBody.append(row);
-                    });
-                } else {
-                    tableBody.append('<tr><td colspan=\"2\">No categories found in Configuration JS or the configuration is invalid.</td></tr>');
-                }
-            }
-
-            jsEditor.on('change', updateConsentMappingTable);
-            updateConsentMappingTable(); // Initial population
-        });
-        ";
+        wp_enqueue_script('ccload-admin', CCLOAD_ASSETS_URL . 'admin.js',
+            ['jquery', 'codemirror-js-lint', 'codemirror-mode-css'], '0.3.2', true);
+        $api = new CCLOAD_WP_Consent_API();
+        wp_localize_script('ccload-admin', 'ccloadEditor', [
+            'mapping' => $api->get_category_mapping(),
+            'categories' => $api->get_wp_consent_api_categories(),
+        ]);
     }
 
     public function render_admin_page() {
@@ -302,7 +218,7 @@ class CCLOAD_Admin_Page {
             <hr>
             <form method="post" action="options.php">
                 <?php
-                settings_fields('ccload_options_group');
+                settings_fields('ccload_display_group');
                 do_settings_sections('ccload-admin');
                 submit_button('Save Display Settings');
                 ?>
@@ -322,7 +238,7 @@ class CCLOAD_Admin_Page {
 
             <hr>
             <form method="post" action="options.php">
-                <?php settings_fields('ccload_options_group'); ?>
+                <?php settings_fields('ccload_mapping_group'); ?>
                 <h2>WP Consent API Integration</h2>
                 <p class="description">Map the categories from your Configuration JS to the standard WP Consent API categories. Categories with the 'readOnly' flag will be ignored.</p>
                 <?php
@@ -343,54 +259,48 @@ class CCLOAD_Admin_Page {
                         <!-- Rows will be populated by JavaScript -->
                     </tbody>
                 </table>
-                <?php submit_button('Save WP Consent API Mapping'); ?>
+                <?php submit_button('Save WP Consent API Mapping', 'primary', 'ccload-save-mapping', true, ['disabled' => 'disabled']); ?>
             </form>
         </div>
         <?php
     }
 
     public function handle_form_submission() {
-        // Handle version update form
-        if ( isset($_POST['ccload_update_nonce']) && wp_verify_nonce($_POST['ccload_update_nonce'], 'ccload_update_version') ) {
-            if ( current_user_can('manage_options') ) {
-                $selected_version = sanitize_text_field($_POST['ccload_selected_version'] ?? '');
-                if ($selected_version) {
-                    $success = $this->github_updater->download_files($selected_version);
-                    add_action('admin_notices', function() use ($success, $selected_version){
-                        if ($success) {
-                            echo '<div class="notice notice-success is-dismissible"><p>Updated to version ' . esc_html($selected_version) . ' successfully.</p></div>';
-                        } else {
-                            echo '<div class="notice notice-error is-dismissible"><p>Failed to update to version ' . esc_html($selected_version) . '.</p></div>';
-                        }
-                    });
-                }
+        if (!current_user_can('manage_options')) {
+            return;
+        }
+        if (isset($_POST['ccload_update_nonce'])) {
+            check_admin_referer('ccload_update_version', 'ccload_update_nonce');
+            $version = wp_unslash($_POST['ccload_selected_version'] ?? '');
+            $result = $this->github_updater->download_files($version);
+            if (is_wp_error($result)) {
+                $this->notice($result->get_error_message(), false);
+            } else {
+                $this->notice("Updated to version $version successfully.", true);
             }
         }
 
-        // Handle config and css file saving
-        if ( isset($_POST['ccload_nonce']) && wp_verify_nonce($_POST['ccload_nonce'], 'ccload_save_files') ) {
-            if ( current_user_can('manage_options') ) {
-                $js_editor   = new CCLOAD_File_Editor('js');
-                $css_editor  = new CCLOAD_File_Editor('css');
-
-                if ( isset($_POST['ccload_config_js']) ) {
-                    $js_editor->save_contents(wp_unslash($_POST['ccload_config_js']));
+        if (isset($_POST['ccload_nonce'])) {
+            check_admin_referer('ccload_save_files', 'ccload_nonce');
+            $failed = [];
+            foreach (['js' => 'ccload_config_js', 'css' => 'ccload_custom_css'] as $type => $field) {
+                $editor = new CCLOAD_File_Editor($type);
+                if (!isset($_POST[$field]) || !$editor->save_contents(wp_unslash($_POST[$field]))) {
+                    $failed[] = strtoupper($type);
                 }
-
-                if ( isset($_POST['ccload_custom_css']) ) {
-                    $css_editor->save_contents(wp_unslash($_POST['ccload_custom_css']));
-                }
-
-                // Save the consent API mapping
-                if (isset($_POST['ccload_wp_consent_api_mapping']) && is_array($_POST['ccload_wp_consent_api_mapping'])) {
-                    $mapping = array_map('sanitize_text_field', $_POST['ccload_wp_consent_api_mapping']);
-                    update_option('ccload_wp_consent_api_mapping', $mapping);
-                }
-
-                add_action('admin_notices', function(){
-                    echo '<div class="notice notice-success is-dismissible"><p>Files and settings saved successfully.</p></div>';
-                });
+            }
+            if ($failed) {
+                $this->notice('Could not save ' . implode(' and ', $failed) . '. Check asset directory permissions.', false);
+            } else {
+                $this->notice('Files saved successfully.', true);
             }
         }
+    }
+
+    private function notice($message, $success) {
+        add_action('admin_notices', function () use ($message, $success) {
+            $class = $success ? 'notice-success' : 'notice-error';
+            echo '<div class="notice ' . esc_attr($class) . ' is-dismissible"><p>' . esc_html($message) . '</p></div>';
+        });
     }
 }

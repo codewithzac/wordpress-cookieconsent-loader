@@ -2,12 +2,10 @@
 
 class CCLOAD_GitHub_Updater {
     protected $repo_url;
-    protected $plugin_dir;
     protected $assets_dir;
 
     public function __construct( $args ) {
         $this->repo_url = rtrim($args['repo_url'], '/');
-        $this->plugin_dir = $args['plugin_dir'];
         $this->assets_dir = $args['assets_dir'];
     }
 
@@ -33,61 +31,102 @@ class CCLOAD_GitHub_Updater {
         }
 
         $code = wp_remote_retrieve_response_code($response);
-		$body = wp_remote_retrieve_body($response);
-		
-		if ( $code !== 200 ) {
-			error_log("CCLOAD GitHub release check failed: HTTP $code: $body");
-			return [];
-		}
-		
-		$data = json_decode( $body, true );
-
-        // Filter out any releases starting with "v2"
+        if ($code !== 200) {
+            return [];
+        }
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        if (!is_array($data)) {
+            return [];
+        }
         $filtered = [];
         foreach ($data as $release) {
-            if (!empty($release['tag_name'])) {
-                $tag = $release['tag_name'];
-                // Check if the tag starts with "v2"
-                if (substr($tag, 0, 2) === 'v2') {
-                    // Skip this release
-                    continue;
-                }
+            if (self::valid_tag($release['tag_name'] ?? null)) {
                 $filtered[] = $release;
             }
         }
-
-        // Cache for 12 hours
-        set_transient('ccload_github_releases', $filtered, 12 * HOUR_IN_SECONDS);
+        if ($filtered) {
+            set_transient('ccload_github_releases', $filtered, 12 * HOUR_IN_SECONDS);
+        }
         return $filtered;
     }
 
-    /**
-     * Download and save the specified version's files.
-     */
+    private static function valid_tag($tag) {
+        return is_string($tag) && preg_match('/^v?(?:[3-9]|[1-9][0-9]+)\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?$/D', $tag);
+    }
+
     public function download_files($version) {
-        $js_url  = 'https://cdn.jsdelivr.net/gh/orestbida/cookieconsent@'.$version.'/dist/cookieconsent.umd.js';
-        $css_url = 'https://cdn.jsdelivr.net/gh/orestbida/cookieconsent@'.$version.'/dist/cookieconsent.css';
-
-        $js  = wp_remote_get($js_url);
-        $css = wp_remote_get($css_url);
-
-        $success = false;
-
-        if ( !is_wp_error($js) && wp_remote_retrieve_response_code($js) == 200 ) {
-            file_put_contents($this->assets_dir . 'cookieconsent.umd.js', wp_remote_retrieve_body($js));
-            $success = true;
+        if (!self::valid_tag($version) || !in_array($version, array_column($this->get_all_releases(), 'tag_name'), true)) {
+            return new WP_Error('release', 'Select an available CookieConsent release.');
         }
 
-        if ( !is_wp_error($css) && wp_remote_retrieve_response_code($css) == 200 ) {
-            file_put_contents($this->assets_dir . 'cookieconsent.css', wp_remote_retrieve_body($css));
-            $success = true;
+        $base = 'https://cdn.jsdelivr.net/gh/orestbida/cookieconsent@' . $version . '/dist/';
+        $files = [];
+        foreach (['cookieconsent.umd.js' => 'CookieConsent', 'cookieconsent.css' => '{'] as $name => $marker) {
+            $response = wp_safe_remote_get($base . $name, ['timeout' => 20, 'limit_response_size' => 2097152]);
+            $body = wp_remote_retrieve_body($response);
+            if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200 ||
+                strlen($body) >= 2097152 || strpos($body, $marker) === false || substr(ltrim($body), 0, 1) === '<') {
+                return new WP_Error('download', "Could not download valid $name. No files were changed.");
+            }
+            $files[] = $body;
         }
 
-        if ($success) {
+        // Serialize installation and version updates, without locking during network requests.
+        $lock = @fopen(__FILE__, 'r');
+        if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+            if ($lock) {
+                fclose($lock);
+            }
+            return new WP_Error('lock', 'Unable to lock the updater. Please retry.');
+        }
+        try {
+            $result = $this->install_pair($files[0], $files[1]);
+            if (is_wp_error($result)) {
+                return $result;
+            }
             update_option('ccload_cookieconsent_version', $version);
             update_option('ccload_cookieconsent_last_updated', current_time('timestamp', true));
+            return true;
+        } finally {
+            fclose($lock);
         }
+    }
 
-        return $success;
+    private function install_pair($js, $css) {
+        $script = $this->assets_dir . 'cookieconsent.umd.js';
+        $style = $this->assets_dir . 'cookieconsent.css';
+        $new_js = CCLOAD_Asset_Writer::stage($script, $js);
+        $new_css = CCLOAD_Asset_Writer::stage($style, $css);
+        $backup = false;
+        $error = new WP_Error('write', 'Could not install CookieConsent. Check available space and asset directory permissions.');
+        try {
+            if (!$new_js || !$new_css) {
+                return $error;
+            }
+            if (file_exists($script)) {
+                $old = @file_get_contents($script);
+                if ($old === false || !($backup = CCLOAD_Asset_Writer::stage($script, $old))) {
+                    return $error;
+                }
+            }
+            if (!@rename($new_js, $script)) {
+                return $error;
+            }
+            if (!@rename($new_css, $style)) {
+                $restored = $backup ? @rename($backup, $script) : @unlink($script);
+                if (!$restored) {
+                    $backup = false; // Preserve any recovery copy.
+                    return new WP_Error('rollback', 'Could not restore the previous JavaScript. Reinstall the library before use.');
+                }
+                return $error;
+            }
+            return true;
+        } finally {
+            foreach ([$new_js, $new_css, $backup] as $temp) {
+                if ($temp && file_exists($temp)) {
+                    @unlink($temp);
+                }
+            }
+        }
     }
 }

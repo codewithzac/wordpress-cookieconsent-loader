@@ -5,7 +5,7 @@ A Wordpress plugin to load CookieConsent by Orest Bida.
 This plugin is designed to make it very easy to integrate [CookieConsent by Orest Bida](https://cookieconsent.orestbida.com/) into a Wordpress website.
 
 ## Download Plugin ZIP
-- Click the **cookieconsent-loader.zip** file above, or navigate to [cookieconsent-loader.zip](https://github.com/codewithzac/wordpress-cookieconsent-loader/blob/main/cookieconsent-loader.zip)
+- Click the **cookieconsent-loader.zip** file above, or navigate to [cookieconsent-loader.zip](cookieconsent-loader.zip)
 - Click the download button at the top-right (next to the pencil icon)
 
 ## Installation
@@ -21,7 +21,7 @@ This plugin is designed to make it very easy to integrate [CookieConsent by Ores
 There are three steps to configure the plugin. In Wordpress Admin, go to **Settings** > **CookieConsent**, then..:
 
 ### 1. Download CookieConsent files
-This plugin is distributed *without* the CookieConsent JS and CSS files. Select the version you want to use from the dropdown, and click the **Update to Selected Release** button. This downloads the `cookieconsent.umd.js` and `cookieconsent.css` files for the selected release from Github, and serves them from your webserver.
+This plugin is distributed *without* the CookieConsent JS and CSS files. Select the version you want to use from the dropdown, and click the **Update to Selected Release** button. This downloads the `cookieconsent.umd.js` and `cookieconsent.css` files for the selected release from jsDelivr using the GitHub release tag you select, and serves them from your webserver.
 
 > [!WARNING]
 > This plugin may not play well with optimisation plugins, such as [Autoptimize](https://wordpress.org/plugins/autoptimize/). You may wish to exclude all files beginning with `cookieconsent.` from any optimisations if you run into problems.

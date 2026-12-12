@@ -12,20 +12,23 @@ class CCLOAD_Assets {
             return; // Don't enqueue if user doesn't match the criteria
         }
     
-        // Main JS and CSS from the plugin (don't load if the config file isn't available)
-        if ( file_exists(CCLOAD_ASSETS_DIR . 'cookieconsent.config.js') && filesize(CCLOAD_ASSETS_DIR . 'cookieconsent.config.js') > 10 ) {
-            wp_enqueue_style('ccload-cookieconsent-css', CCLOAD_ASSETS_URL . 'cookieconsent.css', [], null);
-            wp_enqueue_script('ccload-cookieconsent-js', CCLOAD_ASSETS_URL . 'cookieconsent.umd.js', [], null, true);
-		}
-
-        // Configuration JS (edited by the user)
-        if ( file_exists(CCLOAD_ASSETS_DIR . 'cookieconsent.config.js') && filesize(CCLOAD_ASSETS_DIR . 'cookieconsent.config.js') > 10 ) {
-            wp_enqueue_script('ccload-cookieconsent-config', CCLOAD_ASSETS_URL . 'cookieconsent.config.js', ['ccload-cookieconsent-js'], null, true);
+        foreach (['config.js', 'umd.js', 'css'] as $suffix) {
+            $path = CCLOAD_ASSETS_DIR . 'cookieconsent.' . $suffix;
+            if (!is_file($path) || !is_readable($path) || filesize($path) <= 10) {
+                return;
+            }
         }
 
-        // Custom CSS (edited by the user)
-        if ( file_exists(CCLOAD_ASSETS_DIR . 'cookieconsent.custom.css') && filesize(CCLOAD_ASSETS_DIR . 'cookieconsent.custom.css') > 10 ) {
-            wp_enqueue_style('ccload-custom-css', CCLOAD_ASSETS_URL . 'cookieconsent.custom.css', ['ccload-cookieconsent-css'], null);
+        $version = get_option('ccload_cookieconsent_version', false);
+        wp_enqueue_style('ccload-cookieconsent-css', CCLOAD_ASSETS_URL . 'cookieconsent.css', [], $version);
+        wp_enqueue_script('ccload-cookieconsent-js', CCLOAD_ASSETS_URL . 'cookieconsent.umd.js', [], $version, true);
+        wp_enqueue_script('ccload-cookieconsent-config', CCLOAD_ASSETS_URL . 'cookieconsent.config.js',
+            ['ccload-cookieconsent-js'], filemtime(CCLOAD_ASSETS_DIR . 'cookieconsent.config.js'), true);
+
+        $custom = CCLOAD_ASSETS_DIR . 'cookieconsent.custom.css';
+        if (is_file($custom) && filesize($custom) > 0) {
+            wp_enqueue_style('ccload-custom-css', CCLOAD_ASSETS_URL . 'cookieconsent.custom.css',
+                ['ccload-cookieconsent-css'], filemtime($custom));
         }
 
         // Pass consent categories to the frontend

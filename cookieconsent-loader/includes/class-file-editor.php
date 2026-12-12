@@ -30,11 +30,6 @@ class CCLOAD_File_Editor {
     }
 
     public function save_contents($content) {
-        // Basic validation can be done here if needed.
-        // For JS, consider running a linting process, or rely on CodeMirror/Ace client-side.
-        
-        // For safety, you might want to sanitize or validate content before writing:
-        // E.g., checking for <?php tags, or suspicious strings
-        file_put_contents($this->file_path, $content);
+        return is_string($content) && CCLOAD_Asset_Writer::save($this->file_path, $content);
     }
 }
