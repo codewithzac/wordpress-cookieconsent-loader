@@ -1,0 +1,27 @@
+name: Publish CookieConsent Loader 0.5.0
+on:
+  push:
+    branches: [publish-0.5.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'codewithzac/wordpress-cookieconsent-loader' && github.event.created
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the installation packages and publish the tagged main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET: b95fdcb8458ab1e870f6955db152218e3c4ba7cc
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$TARGET"
+          for file in cookieconsent-loader.zip ccload-migration.zip CHANGELOG.md; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/$file?ref=$TARGET" > "$file"
+          done
+          echo '6368186cb2afe93c0eba49742b2a754b4c85596877bfbf141f94fa515837ed2a  cookieconsent-loader.zip' | sha256sum -c -
+          echo 'b9467926591ddc3025bf644a8c4a13e6562fab56274c2d22092347722be5775d  ccload-migration.zip' | sha256sum -c -
+          sed -e '1,4d' -e "s|(README.md|($GITHUB_SERVER_URL/$GH_REPO/blob/$TARGET/README.md|g" CHANGELOG.md > notes.md
+          gh release create 0.5.0 --target "$TARGET" --title 'CookieConsent Loader 0.5.0' --notes-file notes.md cookieconsent-loader.zip ccload-migration.zip
+          gh release view 0.5.0 --json assets,isDraft,isPrerelease --jq '.isDraft == false and .isPrerelease == false and (.assets | length) == 2' | grep -qx true
