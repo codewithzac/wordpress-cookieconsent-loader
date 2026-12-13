@@ -1,0 +1,61 @@
+<?php
+// Run only inside an isolated WordPress Playground database.
+if (!defined('CCLOAD_TEST_SITE')) {
+    exit;
+}
+require '/wordpress/wp-load.php';
+require_once ABSPATH . 'wp-admin/includes/plugin.php';
+wp_set_current_user(1);
+function check_storage($result, $message) {
+    file_put_contents('/out/report', ($result ? 'PASS ' : 'FAIL ') . $message . "\n", FILE_APPEND);
+    if (!$result) {
+        throw new RuntimeException($message);
+    }
+}
+$plugin = 'cookieconsent-loader/cookieconsent-loader.php';
+$dir = WP_PLUGIN_DIR . '/cookieconsent-loader/assets/';
+$js = "CookieConsent.run({mode:'opt-in'});";
+$css = 'body {color: green;}';
+$regional = 'CookieConsent.run({language: {}});';
+$hash = hash('sha256', $regional);
+file_put_contents($dir . 'cookieconsent.config.js', $js);
+file_put_contents($dir . 'cookieconsent.custom.css', $css);
+file_put_contents($dir . 'cookieconsent.region.' . $hash . '.js', $regional);
+update_option('ccload_regions', ['source' => 'cloudflare', 'profiles' => [['id' => $hash, 'codes' => ['AU']]]]);
+update_option('ccload_consent_mode', 'opt-out');
+update_option('ccload_cookieconsent_version', 'v3.1.0');
+update_option('ccload_wp_consent_api_mapping', ['analytics' => 'statistics', 'extra' => 'statistics']);
+update_option('ccload_display_for_roles', ['mode' => 'roles', 'roles' => ['administrator']]);
+if (defined('CCLOAD_TEST_CAPTURE')) {
+    require_once WP_PLUGIN_DIR . '/cookieconsent-loader/includes/class-legacy.php';
+    update_option('ccload_pending_upgrade', CCLOAD_Legacy::capture($dir), false);
+    foreach (glob($dir . 'cookieconsent.*') as $path) {
+        if (strpos($path, '.dist.') === false) {
+            unlink($path);
+        }
+    }
+}
+check_storage(!is_wp_error(activate_plugin($plugin)), 'activation');
+CCLOAD_Backup::migrate();
+$state = CCLOAD_Storage::read();
+check_storage($state['js'] === $js && $state['css'] === $css && $state['mode'] === 'opt-out', 'legacy migration');
+check_storage($state['regions']['profiles'][0]['js'] === $regional, 'regional migration');
+check_storage(strpos(CCLOAD_ASSETS_DIR, wp_get_upload_dir()['basedir']) === 0, 'uploads');
+$backup = json_decode(wp_json_encode(CCLOAD_Backup::export()), true);
+check_storage(count($backup['mapping']) === 2 && $backup['library'] === 'v3.1.0', 'mappings and version');
+check_storage(CCLOAD_Storage::save(['css' => '', 'js' => $js . ' // changed']) === '', 'save');
+$bad = $backup;
+$bad['configuration']['regions']['profiles'][0]['codes'] = ['../invalid'];
+check_storage(CCLOAD_Backup::restore($bad) !== '' && CCLOAD_Storage::read()['css'] === '', 'reject invalid profile');
+check_storage(CCLOAD_Backup::restore($backup) === '', 'restore');
+check_storage(CCLOAD_Backup::export() === $backup, 'exact round trip');
+foreach ([CCLOAD_Storage::name('js'), CCLOAD_Storage::name('css'), 'cookieconsent.region.' . $hash . '.js'] as $file) {
+    unlink(CCLOAD_ASSETS_DIR . $file);
+}
+check_storage(CCLOAD_Storage::recover() && file_get_contents(CCLOAD_ASSETS_DIR . CCLOAD_Storage::name('js')) === $js &&
+    file_get_contents(CCLOAD_Regions::path($hash)) === $regional && file_get_contents(CCLOAD_ASSETS_DIR . CCLOAD_Storage::name('css')) === $css, 'regenerate all');
+file_put_contents(CCLOAD_Regions::path($hash), 'corrupt');
+check_storage(CCLOAD_Storage::recover(true) && file_get_contents(CCLOAD_Regions::path($hash)) === $regional, 'repair corrupt asset');
+check_storage(!isset(wp_load_alloptions()[CCLOAD_Storage::KEY]), 'no autoload');
+deactivate_plugins($plugin);
+check_storage(!is_plugin_active($plugin) && CCLOAD_Storage::read() === $state, 'deactivate preserves state');

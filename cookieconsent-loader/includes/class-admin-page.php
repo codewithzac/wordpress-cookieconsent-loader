@@ -140,8 +140,8 @@ class CCLOAD_Admin_Page {
         wp_enqueue_script('codemirror-lint-js', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/lint/lint.js', ['codemirror-js'], null, true);
         wp_enqueue_script('jshint', 'https://cdn.jsdelivr.net/npm/jshint@2.13.6/dist/jshint.js', [], null, true);
         wp_enqueue_script('codemirror-js-lint', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/lint/javascript-lint.js', ['codemirror-mode-js', 'codemirror-lint-js', 'jshint'], null, true);
-        wp_enqueue_script('ccload-admin', CCLOAD_ASSETS_URL . 'admin.js',
-            ['jquery', 'codemirror-js-lint', 'codemirror-mode-css'], filemtime(CCLOAD_ASSETS_DIR . 'admin.js'), true);
+        wp_enqueue_script('ccload-admin', CCLOAD_STATIC_URL . 'admin.js',
+            ['jquery', 'codemirror-js-lint', 'codemirror-mode-css'], filemtime(CCLOAD_STATIC_DIR . 'admin.js'), true);
         $api = new CCLOAD_WP_Consent_API();
         wp_localize_script('ccload-admin', 'ccloadEditor', [
             'editJS' => $this->can_edit_js(),
@@ -152,14 +152,12 @@ class CCLOAD_Admin_Page {
     }
 
     public function render_admin_page() {
-        // Load current contents
-        $js_editor   = new CCLOAD_File_Editor('js');
-        $css_editor  = new CCLOAD_File_Editor('css');
-
-        $config_js   = $js_editor->get_contents();
-        $custom_css  = $css_editor->get_contents();
+        $state = CCLOAD_Storage::read();
+        $config_js = $state['js'] !== '' ? $state['js'] : file_get_contents(CCLOAD_STATIC_DIR . 'cookieconsent.config.dist.js');
+        $custom_css = $state['css'];
 
         $current_version = get_option('ccload_cookieconsent_version', 'Not Installed');
+        $selected_version = get_option('ccload_preferred_version') ?: $current_version;
         $last_updated    = get_option('ccload_cookieconsent_last_updated', 'Never');
         if ($last_updated != 'Never') {
             $last_updated = date('Y-m-d H:i:s e', $last_updated);
@@ -173,6 +171,10 @@ class CCLOAD_Admin_Page {
         $js_exists = file_exists($js_path);
         $css_exists = file_exists($css_path);
         
+        if (!$js_exists || !$css_exists) {
+            $current_version = 'Not installed';
+            $last_updated = 'N/A';
+        }
         $js_filetime = $js_exists ? date('Y-m-d H:i:s e', filemtime($js_path)) : 'N/A';
         $css_filetime = $css_exists ? date('Y-m-d H:i:s e', filemtime($css_path)) : 'N/A';
 
@@ -187,6 +189,7 @@ class CCLOAD_Admin_Page {
         <div class="wrap">
             <h1>CookieConsent Loader</h1>
             
+            <?php if ($can_js) { CCLOAD_Backup::render(); } ?>
             <h2>Current Version Info</h2>
             <table class="form-table">
                 <tr>
@@ -222,7 +225,7 @@ class CCLOAD_Admin_Page {
                                 if (!empty($this->releases)) {
                                     foreach ($this->releases as $release) {
                                         $tag = $release['tag_name'] ?? '';
-                                        echo '<option value="' . esc_attr($tag) . '">' . esc_html($tag) . ' - ' . esc_html($release['name'] ?? '') . '</option>';
+                                        echo '<option value="' . esc_attr($tag) . '"' . selected($tag, $selected_version, false) . '>' . esc_html($tag) . ' - ' . esc_html($release['name'] ?? '') . '</option>';
                                     }
                                 } else {
                                     echo '<option value="">No releases found.</option>';
@@ -281,7 +284,7 @@ class CCLOAD_Admin_Page {
                 <p class="description">Map the categories from your Configuration JS to the standard WP Consent API categories. Categories with the 'readOnly' flag will be ignored.</p>
                 <?php
                 $consent_api = new CCLOAD_WP_Consent_API();
-                $config_path = CCLOAD_ASSETS_DIR . 'cookieconsent.config.js';
+                $config_path = CCLOAD_ASSETS_DIR . CCLOAD_Storage::name('js');
                 $config_exists = file_exists($config_path);
 
                 if (!$consent_api->is_wp_consent_api_active()) {
@@ -342,24 +345,19 @@ class CCLOAD_Admin_Page {
                 $this->notice('Invalid consent mode. No files were saved.', false);
                 return;
             }
-            $failed = [];
-            foreach (['js' => 'ccload_config_js', 'css' => 'ccload_custom_css'] as $type => $field) {
-                if ($type === 'js' && !$can_js) {
-                    continue;
-                }
-                $editor = new CCLOAD_File_Editor($type);
-                if (!isset($_POST[$field]) || !$editor->save_contents(wp_unslash($_POST[$field]))) {
-                    $failed[] = strtoupper($type);
+            $changes = ['css' => wp_unslash($_POST['ccload_custom_css'] ?? null)];
+            if ($can_js) {
+                $changes['js'] = wp_unslash($_POST['ccload_config_js'] ?? null);
+                if ($mode !== null) {
+                    $changes['mode'] = $mode;
                 }
             }
-            if ($can_js && $mode !== null && !in_array('JS', $failed, true)) {
-                update_option('ccload_consent_mode', $mode);
+            if (!is_string($changes['css']) || ($can_js && !is_string($changes['js']))) {
+                $this->notice('Incomplete configuration. No files were saved.', false);
+                return;
             }
-            if ($failed) {
-                $this->notice('Could not save ' . implode(' and ', $failed) . '. Check asset directory permissions.', false);
-            } else {
-                $this->notice('Files saved successfully.', true);
-            }
+            $error = CCLOAD_Storage::save($changes);
+            $this->notice($error ?: 'Files saved successfully.', !$error);
         }
     }
 

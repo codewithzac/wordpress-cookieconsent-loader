@@ -13,9 +13,7 @@ class CCLOAD_Regions {
     ];
 
     public static function settings() {
-        return get_option(self::OPTION, []) + [
-            'source' => 'off', 'object' => '', 'country' => '', 'region' => '', 'profiles' => [],
-        ];
+        return CCLOAD_Storage::read()['regions'];
     }
 
     public static function register() {
@@ -87,13 +85,13 @@ class CCLOAD_Regions {
         $data = [
             'endpoint' => rest_url(self::ROUTE . '/resolve'),
             'base' => CCLOAD_ASSETS_URL,
-            'fallback' => CCLOAD_ASSETS_URL . 'cookieconsent.config.js?ver=' . filemtime(CCLOAD_ASSETS_DIR . 'cookieconsent.config.js'),
+            'fallback' => CCLOAD_ASSETS_URL . CCLOAD_Storage::name('js'),
         ];
         if ($settings['source'] === 'javascript') {
             $data['paths'] = array_intersect_key($settings, array_flip(['object', 'country', 'region']));
         }
-        wp_enqueue_script('ccload-cookieconsent-config', CCLOAD_ASSETS_URL . 'regions.js',
-            ['ccload-cookieconsent-js'], filemtime(CCLOAD_ASSETS_DIR . 'regions.js'), true);
+        wp_enqueue_script('ccload-cookieconsent-config', CCLOAD_STATIC_URL . 'regions.js',
+            ['ccload-cookieconsent-js'], filemtime(CCLOAD_STATIC_DIR . 'regions.js'), true);
         wp_localize_script('ccload-cookieconsent-config', 'ccloadRegions', $data);
     }
 }

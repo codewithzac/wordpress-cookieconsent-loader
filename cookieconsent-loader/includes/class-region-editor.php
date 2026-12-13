@@ -32,10 +32,10 @@ class CCLOAD_Region_Editor {
             $rows[] = ['codes' => [], 'id' => ''];
             foreach ($rows as $index => $profile) :
                 $codes = implode(', ', $profile['codes']);
-                $path = CCLOAD_Regions::path($profile['id']);
-                $js = $codes && is_readable($path) ? file_get_contents($path) : '';
+                $js = $profile['js'] ?? '';
                 ?>
                 <details <?php if (!$codes) { echo 'open'; } ?>>
+                    <input type="hidden" name="profiles[<?php echo (int) $index; ?>][uuid]" value="<?php echo esc_attr($profile['uuid'] ?? ''); ?>">
                     <summary><strong><?php echo esc_html($codes ?: 'Add configuration'); ?></strong></summary>
                     <p><label>Locations <input class="regular-text" name="profiles[<?php echo (int) $index; ?>][codes]" placeholder="AU, NZ, US-CA" value="<?php echo esc_attr($codes); ?>"></label>
                     <?php if ($codes) : ?>
@@ -53,12 +53,17 @@ class CCLOAD_Region_Editor {
     }
 
     public static function save($input) {
+        $next = self::validate($input);
+        return is_string($next) ? $next : CCLOAD_Storage::save(['regions' => $next]);
+    }
+
+    public static function validate($input) {
         $source = $input['source'] ?? null;
         if (!is_string($source) || !isset(CCLOAD_Regions::SOURCES[$source]) ||
             empty($input['regions_complete']) || !is_array($input['profiles'] ?? null)) {
             return 'Incomplete regional settings. Please reload and try again.';
         }
-        $next = ['source' => $source, 'profiles' => []];
+        $next = ['source' => $source, 'object' => '', 'country' => '', 'region' => '', 'profiles' => []];
         foreach (['object', 'country', 'region'] as $key) {
             $value = $input[$key] ?? '';
             if (!is_string($value) || strlen($value) > 160) {
@@ -82,7 +87,7 @@ class CCLOAD_Region_Editor {
             }
         }
 
-        $files = [];
+        $ids = [];
         $used = [];
         foreach ($input['profiles'] as $row) {
             if (!empty($row['remove'])) {
@@ -105,29 +110,19 @@ class CCLOAD_Region_Editor {
             if (strlen(trim($row['js'])) <= 10) {
                 return 'Each profile needs a complete JavaScript configuration.';
             }
-            $id = hash('sha256', $row['js']);
-            $files[$id] = $row['js'];
-            $next['profiles'][] = ['id' => $id, 'codes' => $codes];
-        }
-
-        $previous = CCLOAD_Regions::settings();
-        foreach ($files as $id => $js) {
-            $path = CCLOAD_Regions::path($id);
-            if (is_readable($path) && hash_file('sha256', $path) === $id) {
-                continue;
+            $uuid = $row['uuid'] ?? '';
+            if ($uuid === '') {
+                $uuid = wp_generate_uuid4();
             }
-            if (!CCLOAD_Asset_Writer::save($path, $js)) {
-                return 'Could not write a regional configuration. Existing selections remain active.';
+            if (!is_string($uuid) || !wp_is_uuid($uuid, 4) || isset($ids[$uuid])) {
+                return 'Invalid or duplicate profile identifier.';
             }
+            $ids[$uuid] = true;
+            $next['profiles'][] = [
+                'uuid' => $uuid, 'id' => hash('sha256', $row['js']),
+                'codes' => $codes, 'js' => $row['js'],
+            ];
         }
-        if ($previous !== $next && !update_option(CCLOAD_Regions::OPTION, $next)) {
-            return 'Could not save regional settings.';
-        }
-        foreach ($previous['profiles'] as $profile) {
-            if (!isset($files[$profile['id']]) && preg_match('/^[a-f0-9]{64}$/D', $profile['id'])) {
-                wp_delete_file(CCLOAD_Regions::path($profile['id']));
-            }
-        }
-        return '';
+        return $next;
     }
 }

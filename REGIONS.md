@@ -1,6 +1,6 @@
 # Regional configurations · experimental branch
 
-Use a staging site. Back up all generated JavaScript and CSS before replacing this plugin. Files still live inside the plugin directory. After upgrading, reinstall the library and restore your default configuration first.
+Use a staging site. Back up all generated JavaScript and CSS before replacing this plugin. Use the [pre-upgrade capture procedure](README.md) before replacing a 0.3.x build.
 
 Open **Settings → CookieConsent → Regional configurations**. Choose one source. Enter a comma-separated list of countries or subdivisions and paste a complete configuration, including the CookieConsent.run call. Save, then repeat for additional profiles. Use the main Configuration JS editor for the default. Disabling selection preserves your profiles.
 

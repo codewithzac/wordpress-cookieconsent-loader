@@ -1,7 +1,24 @@
 # wordpress-cookieconsent-loader
-
-**Experimental regional build** — [Setup and testing](REGIONS.md). Back up generated files before installation.
 A Wordpress plugin to load CookieConsent by Orest Bida.
+
+## 0.4.0-alpha.1 · storage and recovery preview
+
+Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). This preview retains the older admin editor.
+
+### Upgrading from 0.3.x (including the regional preview)
+
+1. Back up your site. Keep the old loader installed. Install and activate [ccload-migration.zip](ccload-migration.zip) alongside it.
+2. Open **Tools → CookieConsent backup**. Click **Capture before upgrading** and verify the profile count. If it fails, stop before replacing the loader. This helper expects the standard cookieconsent-loader plugin directory and stores the pending snapshot in this site's database.
+3. Upload [cookieconsent-loader.zip](cookieconsent-loader.zip) and replace the current version. Do not delete or uninstall the loader. WordPress can remove old files before the new plugin runs. Without a capture, only legacy files still present on disk can be migrated.
+4. Open **Settings → CookieConsent**, check the restored configuration, reinstall the selected library release and clear page caches. A successful migration consumes the pending snapshot. Deactivate and remove the helper, then export a JSON backup.
+
+### Storage and recovery
+
+New installations need only the loader ZIP. The database holds a versioned, non-autoloaded configuration snapshot with default and regional JavaScript, stable regional profile IDs, mode, source settings and CSS. Existing display and mapping options remain separate. Generated assets and downloaded libraries use the site's uploads directory under cookieconsent-loader. Local writable storage and public delivery of JS and CSS are required. Never put secrets in those files.
+
+Missing generated files are recreated on subsequent loads. Use **Verify and rebuild assets** to repair corrupt generated files. Reinstall missing library files manually using the version selector. The loader keeps obsolete generated files for seven days before scheduled cleanup. Clear HTML caches after changes. Deactivation preserves data. Uninstall removes plugin-owned settings and assets.
+
+**Export JSON** includes display settings, mapping, mode, profiles, CSS and the preferred library version. Only restore backups from trusted sources. Imports replace configuration and can publish executable JS. Restoring never downloads the library or changes its installed version. Select the desired release separately. The configuration snapshot is limited to 4 MiB in JSON form, with an 8 MiB file upload ceiling subject to host limits.
 
 ## Introduction
 This plugin is designed to make it very easy to integrate [CookieConsent by Orest Bida](https://cookieconsent.orestbida.com/) into a Wordpress website.
@@ -15,9 +32,6 @@ This plugin is designed to make it very easy to integrate [CookieConsent by Ores
 2. Go to the **Plugins** > **Add New Plugin** section
 3. Click the **Upload Plugin** button
 4. Select the `cookieconsent-loader.zip` file per above
-
-> [!CAUTION]
-> If you are using this process to upgrade from an earlier version, you need to make a copy of your configuration files and take note of your settings _before_ you upgrade! The upgrade process resets your configuration to defaults.
 
 ## Configuration
 There are three steps to configure the plugin. In Wordpress Admin, go to **Settings** > **CookieConsent**, then..:
@@ -34,7 +48,7 @@ Choose who sees the CookieConsent banner. By default, the banner is displayed to
 ### 3. Create Configuration files
 A boilerplate Configuration JS file is included to get you up and running quickly, however this file has to be saved at least once before it will load. There are a huge number of [configuration options](https://cookieconsent.orestbida.com/reference/configuration-reference.html) available; you should try them out to see what works for you!
 
-If you want to reset this back to defaults, simply delete the `cookieconsent.config.js` file from the plugin assets folder.
+To reset, copy the bundled assets/cookieconsent.config.dist.js template into the editor and save.
 
 The Custom CSS box can be left empty, *unless* you want to customise the colours etc.. You can find examples of custom CSS in the [CookieConsent Playground](https://playground.cookieconsent.orestbida.com/) - scroll to the Themes section.
 
@@ -55,8 +69,14 @@ This build supports single-site WordPress only. Multisite activation is blocked 
 
 Settings require `manage_options`. Downloading a release also requires `update_plugins` and permission to modify files. CSS editing requires `edit_plugins`. JavaScript and consent mode editing additionally require `unfiltered_html`. WordPress file editing restrictions apply.
 
-On each requested install the loader checks the Git blob IDs for both CDN files against GitHub's distribution directory for the selected tag. If either source is unavailable or the files differ, installation stops. This verifies agreement between sources and still relies on the upstream repository and GitHub. Previously downloaded files are not retroactively verified. Select the release again to verify and reinstall it.
+On each requested install the loader checks the Git blob IDs for both CDN files against GitHub's distribution directory for the selected tag. If GitHub is unavailable or rate-limits verification, the loader stops before replacing either file, even if jsDelivr is available. Retry later. Existing local files continue to work. A mismatch also stops installation. This verifies agreement between sources and still relies on the upstream repository and GitHub. Previously downloaded files are not retroactively verified. Select the release again to verify and reinstall it.
 
-**Upgrading with WP Consent API active** — Check the Consent mode selector above the JavaScript editor. It defaults to opt-in, even if your previous JavaScript specified opt-out. Select the intended mode and click **Save Files**. The loader applies that mode to the WP Consent API and overrides the mode passed to CookieConsent.run before the configuration script runs. Without WP Consent API, your JavaScript controls the mode. Keep the JS setting consistent in case you later deactivate the integration.
+**Upgrading with WP Consent API active** — Check the Consent mode selector above the JavaScript editor. It defaults to opt-in, even if your previous JavaScript specified opt-out. Select the intended mode and click **Save Files**. The loader applies that mode to the WP Consent API and overrides the mode passed to CookieConsent.run before the configuration script runs. Without WP Consent API, your JavaScript controls the mode. Deactivating WP Consent API immediately returns control to the JavaScript configuration. For example, a site using opt-in in the selector and opt-out in JavaScript will switch to opt-out. Review both settings before activating or deactivating the integration and clear cached pages.
+
+### Mapping categories and revisiting consent
+
+Multiple CookieConsent categories can share a WP Consent API destination. The supplied JavaScript writes each mapped decision separately in mapping iteration order. If two decisions differ, the last write determines the stored value and listeners may receive both changes. Test mixed choices. If you need a particular aggregation rule, customise `updateWPConsent()` to calculate a single decision per destination before sending it.
+
+The supplied configuration sends preferences on first consent and changes. Editing mappings alone does not resynchronise returning visitors. To prompt visitors again after a policy change, set a new non-zero CookieConsent [revision](https://cookieconsent.orestbida.com/reference/configuration-reference.html#revision) in your configuration. Updating the library version is a separate operation.
 
 Visitors excluded by display settings keep the site's existing consent handling. For included visitors with missing, unreadable or very short required files the loader skips the banner and requests opt-in from WP Consent API. This does not revoke prior choices or detect browser-side script errors. Exclude these scripts from optimisations that change execution order, and clear page caches after changing settings.

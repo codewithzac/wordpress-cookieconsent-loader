@@ -22,7 +22,7 @@ class CCLOAD_WP_Consent_API {
     }
 
     public function configured_mode() {
-        return get_option('ccload_consent_mode', 'opt-in') === 'opt-out' ? 'opt-out' : 'opt-in';
+        return CCLOAD_Storage::read()['mode'] === 'opt-out' ? 'opt-out' : 'opt-in';
     }
 
     public function set_consent_type($consent_type) {

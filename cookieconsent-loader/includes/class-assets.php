@@ -7,8 +7,8 @@ class CCLOAD_Assets {
     }
 
     public function has_required_assets() {
-        foreach (['config.js', 'umd.js', 'css'] as $suffix) {
-            $path = CCLOAD_ASSETS_DIR . 'cookieconsent.' . $suffix;
+        foreach ([CCLOAD_Storage::name('js'), 'cookieconsent.umd.js', 'cookieconsent.css'] as $name) {
+            $path = CCLOAD_ASSETS_DIR . $name;
             if (!is_file($path) || !is_readable($path) || filesize($path) <= 10) {
                 return false;
             }
@@ -29,13 +29,13 @@ class CCLOAD_Assets {
         if ($regions['source'] !== 'off' && $regions['profiles']) {
             CCLOAD_Regions::enqueue($regions);
         } else {
-            wp_enqueue_script('ccload-cookieconsent-config', CCLOAD_ASSETS_URL . 'cookieconsent.config.js',
-                ['ccload-cookieconsent-js'], filemtime(CCLOAD_ASSETS_DIR . 'cookieconsent.config.js'), true);
+            wp_enqueue_script('ccload-cookieconsent-config', CCLOAD_ASSETS_URL . CCLOAD_Storage::name('js'),
+                ['ccload-cookieconsent-js'], filemtime(CCLOAD_ASSETS_DIR . CCLOAD_Storage::name('js')), true);
         }
 
-        $custom = CCLOAD_ASSETS_DIR . 'cookieconsent.custom.css';
+        $custom = CCLOAD_ASSETS_DIR . CCLOAD_Storage::name('css');
         if (is_file($custom) && filesize($custom) > 0) {
-            wp_enqueue_style('ccload-custom-css', CCLOAD_ASSETS_URL . 'cookieconsent.custom.css',
+            wp_enqueue_style('ccload-custom-css', CCLOAD_ASSETS_URL . CCLOAD_Storage::name('css'),
                 ['ccload-cookieconsent-css'], filemtime($custom));
         }
 

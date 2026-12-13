@@ -50,7 +50,7 @@ class CCLOAD_GitHub_Updater {
         return $filtered;
     }
 
-    private static function valid_tag($tag) {
+    public static function valid_tag($tag) {
         return is_string($tag) && preg_match('/^v?(?:[3-9]|[1-9][0-9]+)\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?$/D', $tag);
     }
 
@@ -102,11 +102,8 @@ class CCLOAD_GitHub_Updater {
         }
 
         // Serialize installation and version updates, without locking during network requests.
-        $lock = @fopen(__FILE__, 'r');
-        if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
-            if ($lock) {
-                fclose($lock);
-            }
+        $lock = CCLOAD_Storage::lock();
+        if (!$lock) {
             return new WP_Error('lock', 'Unable to lock the updater. Please retry.');
         }
         try {
@@ -114,6 +111,7 @@ class CCLOAD_GitHub_Updater {
             if (is_wp_error($result)) {
                 return $result;
             }
+            delete_option('ccload_preferred_version');
             update_option('ccload_cookieconsent_version', $version);
             update_option('ccload_cookieconsent_last_updated', current_time('timestamp', true));
             return true;
