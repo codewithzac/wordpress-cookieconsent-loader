@@ -1,7 +1,7 @@
 # wordpress-cookieconsent-loader
 A Wordpress plugin to load CookieConsent by Orest Bida.
 
-## 0.5.0-rc.2 · release candidate
+## 0.5.0-rc.3 · release candidate
 
 Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from an earlier 0.4.0 build? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
 
@@ -55,7 +55,7 @@ There are three steps to configure the plugin. In Wordpress Admin, go to **Setti
 This plugin is distributed *without* the CookieConsent JS and CSS files. Select the version you want to use from the dropdown, and click the **Install selected release** button. This downloads the `cookieconsent.umd.js` and `cookieconsent.css` files for the selected release from jsDelivr using the GitHub release tag you select, and serves them from your webserver.
 
 > [!WARNING]
-> This plugin may not play well with optimisation plugins, such as [Autoptimize](https://wordpress.org/plugins/autoptimize/). You may wish to exclude all files beginning with `cookieconsent.` from any optimisations if you run into problems.
+> See [JavaScript optimisation and runtime checks](#javascript-optimisation-and-runtime-checks) before testing a cached page.
 
 ### 2. Choose Display options
 Choose who sees the CookieConsent banner. By default, the banner is displayed to all users. While you are refining what the banner looks like, you may want to limit it to specific (logged in) users. Once ready to publish, you can set this back to all users. After making a selection, click the **Save display settings** button.
@@ -112,9 +112,19 @@ On staging, sign in as an administrator and open **Diagnostics**. Leave both fie
 
 The preview predicts WordPress GPC updates. It never sends those updates or fabricates a browser signal. The real configuration, existing consent, banner, custom callbacks and site scripts remain active. Use a separate browser profile for clean tests. End preview by following the link or closing the tab.
 
-### Autoptimize and runtime checks
+### JavaScript optimisation and runtime checks
 
-The loader adds script exclusions at runtime for its own assets, generated consent files, WP Consent API and associated inline settings. Existing Autoptimize settings stay intact. After upgrading, clear Autoptimize’s cache and then your full-page cache. Check a logged-out page as well as the administrator preview, since caching rules can differ.
+The loader adds script exclusions at runtime for its own assets, generated consent files, WP Consent API and associated inline settings. Existing plugin settings, CSS and full-page caching policies stay intact. After upgrading, clear the optimiser’s cache and then your full-page cache. Check a logged-out page as well as the administrator preview, since caching rules can differ.
+
+| Plugin | JavaScript exclusions |
+| --- | --- |
+| Autoptimize | Aggregation, deferral and separate file minification |
+| LiteSpeed Cache | File optimisation, deferred or delayed execution and Guest Mode |
+| WP Rocket | File minification and combination, inline combination, defer and delay |
+| Perfmatters | Minification, defer and delay |
+| SiteGround Speed Optimizer | Minification, asynchronous loading and combination by handle, path or inline content |
+
+Open **Diagnostics → JavaScript optimisation** and expand a detected plugin to inspect registered filters and their entries. Registration shows the loader’s configuration. The optimiser may have individual features disabled, another filter may override exclusions, or a cache may serve older HTML.
 
 The Diagnostics preview checks browser globals independently of PHP activation. If a script is missing, check browser errors, optimisation settings and cached pages. The preview reports the effective WordPress mode, including any JavaScript override.
 

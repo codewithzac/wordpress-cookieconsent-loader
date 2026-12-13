@@ -279,6 +279,7 @@ class CCLOAD_Admin_Page {
     private function diagnostics($state) {
         $api = new CCLOAD_WP_Consent_API();
         ?>
+        <?php CCLOAD_Optimization::diagnostics(); ?>
         <h2>Test location and consent</h2>
         <p>Source — <?php echo esc_html(CCLOAD_Regions::SOURCES[$state['regions']['source']]); ?><br>
         CookieConsent — <?php echo esc_html(get_option('ccload_cookieconsent_version') ?: 'missing'); ?>

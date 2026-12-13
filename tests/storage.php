@@ -146,9 +146,32 @@ $notice = ob_get_clean();
 check_storage(strpos($notice, 'Statistics (Anonymous), Functional, Preferences</p>') !== false, 'warn only for written unmapped categories');
 check_storage(strpos($integration_html, 'Unmapped GPC categories') === false, 'no warning with sync off');
 define('WP_CONSENT_API_URL', 'https://example.org/custom/plugins/wp-consent-api/');
-$protected = CCLOAD_Assets::protect_scripts(['existing']);
+$protected = apply_filters('autoptimize_filter_js_dontmove', ['existing']);
 check_storage(in_array('existing', $protected, true) && in_array('custom/plugins/wp-consent-api/', $protected, true) &&
-    in_array('ccloadConsent', $protected, true) && CCLOAD_Assets::protect_scripts($protected) === $protected, 'preserve Autoptimize exclusions');
+    in_array('ccloadConsent', $protected, true) && apply_filters('autoptimize_filter_js_dontmove', $protected) === $protected, 'preserve Autoptimize exclusions');
+check_storage(in_array('custom/plugins/wp-consent-api/', apply_filters('autoptimize_filter_js_consider_minified', false), true), 'Autoptimize false default');
+foreach (['litespeed_optimize_js_excludes', 'litespeed_optm_js_defer_exc', 'litespeed_optm_gm_js_exc',
+    'perfmatters_defer_js_exclusions', 'perfmatters_delay_js_exclusions'] as $hook) {
+    $items = apply_filters($hook, ['existing']);
+    check_storage(in_array('ccloadRegions', $items, true) && in_array('custom/plugins/wp-consent-api/', $items, true) &&
+        $items === apply_filters($hook, $items) && $items[0] === 'existing', $hook);
+}
+foreach (['rocket_exclude_js', 'rocket_exclude_defer_js', 'rocket_delay_js_exclusions'] as $hook) {
+    $pattern = '#' . implode('|', apply_filters($hook, [])) . '#';
+    check_storage(preg_match($pattern, CCLOAD_STATIC_URL . 'consent.js') && preg_match($pattern, WP_CONSENT_API_URL . 'assets/js/wp-consent-api.js')
+        && !preg_match($pattern, '/assets/other.js'), $hook);
+}
+check_storage(in_array('ccloadConsent', apply_filters('rocket_defer_inline_exclusions', 'one|two'), true), 'Rocket pipe list');
+foreach (['sgo_js_async_exclude', 'sgo_js_minify_exclude', 'sgo_javascript_combine_exclude'] as $hook) {
+    $items = apply_filters($hook, []);
+    check_storage(in_array('wp-consent-api', $items, true) && in_array('ccload-cookieconsent-config', $items, true), $hook);
+}
+check_storage(in_array('ccloadConsent', apply_filters('sgo_javascript_combine_excluded_inline_content', []), true), 'SG inline');
+define('LSCWP_V', 'test');
+ob_start();
+CCLOAD_Optimization::diagnostics();
+$report = ob_get_clean();
+check_storage(strpos($report, 'LiteSpeed Cache test') !== false && strpos($report, '3 of 3') !== false && strpos($report, 'WP Rocket') === false, 'detected plugins and registered filters');
 update_option('ccload_cookieconsent_version', 'v3.1.0');
 unset($_POST['gpc_enabled']);
 $admin->handle_form_submission();
