@@ -3,6 +3,8 @@
 let ccConfig = {
 
   autoShow: true,
+  // Enable native GPC in selected profiles with CookieConsent 3.2.0 or later.
+  respectGpc: false,
   disablePageInteraction: true,
   mode: 'opt-in',
 

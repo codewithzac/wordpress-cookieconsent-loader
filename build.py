@@ -14,7 +14,7 @@ def package(name, files):
             archive.writestr(entry, path.read_bytes(), compress_type=ZIP_DEFLATED)
 
 
-assets = ['admin.css', 'admin.js', 'regions.js', 'cookieconsent.config.dist.js']
+assets = ['admin.css', 'admin.js', 'regions.js', 'consent.js', 'cookieconsent.config.dist.js']
 sources = [plugin / 'cookieconsent-loader.php', *plugin.glob('includes/class-*.php')]
 sources.extend(plugin / 'assets' / name for name in assets)
 package(plugin.name, [(path, path.relative_to(plugin).as_posix()) for path in sources])

@@ -1,7 +1,7 @@
 # wordpress-cookieconsent-loader
 A Wordpress plugin to load CookieConsent by Orest Bida.
 
-## 0.4.0-rc.2 · release candidate
+## 0.5.0-rc.1 · release candidate
 
 Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from an earlier 0.4.0 build? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
 
@@ -15,6 +15,7 @@ Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Up
 | Geolocation | Select one of the four location sources. |
 | Appearance | Edit shared CSS without changing JavaScript. |
 | Integrations | Map categories from saved configurations, including many-to-one mappings. |
+| Diagnostics | Inspect actual location or test a one-page location override and predict GPC updates. |
 | Backup & recovery | Export or restore trusted JSON, or verify generated assets. |
 
 The editor uses WordPress’s native code editor. Turn off syntax highlighting in your user profile for plain text. On the Integrations tab use Add category for names that cannot be detected automatically. Saved mappings remain visible until explicitly unmapped. Save changes before switching tabs.
@@ -94,3 +95,19 @@ Multiple CookieConsent categories can share a WP Consent API destination. The su
 The supplied configuration sends preferences on first consent and changes. Editing mappings alone does not resynchronise returning visitors. To prompt visitors again after a policy change, set a new non-zero CookieConsent [revision](https://cookieconsent.orestbida.com/reference/configuration-reference.html#revision) in your configuration. Updating the library version is a separate operation.
 
 Visitors excluded by display settings keep the site's existing consent handling. For included visitors with missing, unreadable or very short required files the loader skips the banner and requests opt-in from WP Consent API. This does not revoke prior choices or detect browser-side script errors. Exclude these scripts from optimisations that change execution order, and clear page caches after changing settings.
+
+### Global Privacy Control (GPC)
+
+Install CookieConsent 3.2.0 or later. Set [respectGpc](https://cookieconsent.orestbida.com/reference/configuration-reference.html#respectgpc) to the boolean `true` in each default or regional configuration where it should apply. Existing configuration scripts are preserved. CookieConsent itself controls the banner and categories. The loader leaves GTM callbacks alone.
+
+Under **Integrations → Global Privacy Control**, enable synchronisation and choose Deny, Allow or Leave unchanged per WP category. Synchronisation starts off and all five choices default to Deny. A library downgrade suspends synchronisation and retains the settings. A pre-0.5 JSON restore resets these settings to their defaults.
+
+Once the loaded configuration finishes initialising, a valid CookieConsent choice takes priority. Otherwise, if both GPC settings are enabled and the browser sends a true GPC signal, the loader sends the configured values through WP Consent API, skipping unchanged categories. Without an applicable signal, the usual consent mode applies. Review which categories should be allowed for your site and jurisdictions.
+
+WP Consent API can retain its category cookies after GPC disappears or the visitor moves regions. The loader does not automatically reverse them or create a separate decision cookie. Map categories that later explicit choices should update. Browser updates cannot prevent earlier server processing or tags that have already run.
+
+### Diagnostics
+
+On staging, sign in as an administrator and open **Diagnostics**. Leave both fields blank for a live lookup, or try country `US` and subdivision `California` to test a name-based rule. Entering either field replaces both inputs for one page, even when geolocation is disabled. The preview bypasses role restrictions and uses the saved profiles. The public resolver returns only an asset identifier. Exclude authenticated requests and the resolver from caching.
+
+The preview predicts WordPress GPC updates. It never sends those updates or fabricates a browser signal. The real configuration, existing consent, banner, custom callbacks and site scripts remain active. Use a separate browser profile for clean tests. End preview by following the link or closing the tab.

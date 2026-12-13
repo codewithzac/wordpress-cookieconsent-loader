@@ -34,5 +34,5 @@ for capture in (False, True):
                         f'--blueprint={blueprint}'], check=True)
         report = (output / 'report').read_text()
         print('Pre-capture' if capture else 'In-place migration', report, sep='\n')
-        if 'FAIL' in report or 'PASS reactivate' not in report:
+        if 'FAIL' in report or 'PASS deactivate preserves state' not in report or 'PASS reactivate' not in report:
             raise SystemExit(1)

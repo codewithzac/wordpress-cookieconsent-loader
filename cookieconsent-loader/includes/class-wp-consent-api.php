@@ -4,6 +4,54 @@ class CCLOAD_WP_Consent_API {
 
     private $assets;
 
+    public static function supports_gpc() {
+        $tag = get_option('ccload_cookieconsent_version', '');
+        return CCLOAD_GitHub_Updater::valid_tag($tag) &&
+            version_compare(explode('+', ltrim($tag, 'v'))[0], '3.2.0', '>=');
+    }
+
+    public static function valid_gpc($settings) {
+        $defaults = CCLOAD_Storage::defaults()['gpc']['categories'];
+        return is_array($settings) && count($settings) === 2 && is_bool($settings['enabled'] ?? null)
+            && is_array($settings['categories'] ?? null) && count($settings['categories']) === count($defaults)
+            && !array_diff_key($defaults, $settings['categories'])
+            && !array_filter($settings['categories'], static function ($value) {
+                return !in_array($value, ['allow', 'deny', 'unchanged'], true);
+            });
+    }
+
+    public function render_gpc($settings) {
+        $supported = self::supports_gpc();
+        ?>
+        <h2>Global Privacy Control</h2>
+        <p>Requires WP Consent API and CookieConsent 3.2.0 or later. Set
+        <a href="https://cookieconsent.orestbida.com/reference/configuration-reference.html#respectgpc"><code>respectGpc: true</code></a>
+        in each configuration that should honour GPC. A valid visitor choice takes priority.</p>
+        <p>These settings affect WordPress only. WP Consent API cookies can persist after the browser signal disappears. Map categories above so later choices can update them.</p>
+        <?php if (!$supported) : ?><p>Install a compatible CookieConsent version to edit these settings. Saved choices are retained.</p><?php endif; ?>
+        <form method="post">
+            <?php wp_nonce_field('ccload_gpc', 'ccload_gpc_nonce'); ?>
+            <fieldset <?php disabled(!$supported); ?>>
+                <label><input type="checkbox" name="gpc_enabled" value="1" <?php checked($settings['enabled']); ?>>
+                Synchronise Global Privacy Control signals with WP Consent API</label>
+                <table class="form-table">
+                <?php foreach ($this->get_wp_consent_api_categories() as $key => $label) : ?>
+                    <tr><th><label for="gpc-<?php echo esc_attr($key); ?>"><?php echo esc_html($label); ?></label></th>
+                    <td><select id="gpc-<?php echo esc_attr($key); ?>" name="gpc[<?php echo esc_attr($key); ?>]">
+                    <?php foreach (['deny' => 'Deny', 'allow' => 'Allow', 'unchanged' => 'Leave unchanged'] as $value => $text) : ?>
+                        <option value="<?php echo esc_attr($value); ?>" <?php selected($settings['categories'][$key], $value); ?>><?php echo esc_html($text); ?></option>
+                    <?php endforeach; ?>
+                    </select></td></tr>
+                <?php endforeach; ?>
+                </table>
+                <?php submit_button('Save GPC settings'); ?>
+            </fieldset>
+        </form>
+        <?php
+    }
+
+
+
     public function init($assets) {
         $this->assets = $assets;
         if ($this->is_wp_consent_api_active()) {

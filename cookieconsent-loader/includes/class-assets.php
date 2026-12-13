@@ -2,8 +2,36 @@
 
 class CCLOAD_Assets {
 
+    private $preview = false;
+
+    public function preview() {
+        if (!isset($_POST['ccload_preview_nonce'])) {
+            return;
+        }
+        if (!current_user_can('manage_options') || !is_string($_POST['ccload_preview_nonce']) ||
+            !wp_verify_nonce(wp_unslash($_POST['ccload_preview_nonce']), 'ccload_preview')) {
+            wp_die('Invalid preview request.', '', ['response' => 403]);
+        }
+        if (!defined('DONOTCACHEPAGE')) {
+            define('DONOTCACHEPAGE', true);
+        }
+        nocache_headers();
+        $this->preview = true;
+        add_action('wp_footer', static function () {
+            ?>
+            <aside style="position:fixed;top:40px;left:1%;max-width:90%;padding:12px;background:white;color:black;z-index:2147483647;font:14px/1.5 sans-serif">
+                <strong>CookieConsent preview · GPC dry run</strong>
+                <a href="<?php echo esc_url(home_url('/')); ?>">End preview</a>
+                <div id="ccload-location">Waiting for location and assets…</div>
+                <div id="ccload-result">Waiting for CookieConsent…</div>
+            </aside>
+            <?php
+        }, 1);
+    }
+
     public function init() {
-        add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend_assets']);
+        add_action('template_redirect', [$this, 'preview'], 0);
+        add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend_assets'], PHP_INT_MAX - 50);
     }
 
     public function has_required_assets() {
@@ -26,11 +54,26 @@ class CCLOAD_Assets {
         wp_enqueue_style('ccload-cookieconsent-css', CCLOAD_ASSETS_URL . 'cookieconsent.css', [], $version);
         wp_enqueue_script('ccload-cookieconsent-js', CCLOAD_ASSETS_URL . 'cookieconsent.umd.js', [], $version, true);
         $regions = CCLOAD_Regions::settings();
-        if ($regions['source'] !== 'off' && array_filter($regions['profiles'], static function ($row) { return $row['enabled'] ?? true; })) {
-            CCLOAD_Regions::enqueue($regions);
+        $wp_consent_api = new CCLOAD_WP_Consent_API();
+        $active = $wp_consent_api->is_wp_consent_api_active();
+        $dependency = 'ccload-cookieconsent-js';
+        if ($active || $this->preview) {
+            $deps = [$dependency];
+            if ($active && wp_script_is('wp-consent-api', 'enqueued')) {
+                $deps[] = 'wp-consent-api';
+            }
+            $dependency = 'ccload-consent';
+            wp_enqueue_script($dependency, CCLOAD_STATIC_URL . 'consent.js', $deps, filemtime(CCLOAD_STATIC_DIR . 'consent.js'), true);
+            wp_add_inline_script($dependency, 'window.ccloadConsent = ' . wp_json_encode(['mode' => $active ? $wp_consent_api->configured_mode() : '',
+                'gpc' => CCLOAD_Storage::read()['gpc'], 'preview' => $this->preview,
+                'simulate' => $this->preview && isset($_POST['ccload_simulate']),
+                'supported' => CCLOAD_WP_Consent_API::supports_gpc()]) . ';', 'before');
+        }
+        if ($this->preview || $regions['source'] !== 'off' && array_filter($regions['profiles'], static function ($row) { return $row['enabled'] ?? true; })) {
+            CCLOAD_Regions::enqueue($regions, $dependency, $this->preview);
         } else {
             wp_enqueue_script('ccload-cookieconsent-config', CCLOAD_ASSETS_URL . CCLOAD_Storage::name('js'),
-                ['ccload-cookieconsent-js'], filemtime(CCLOAD_ASSETS_DIR . CCLOAD_Storage::name('js')), true);
+                [$dependency], filemtime(CCLOAD_ASSETS_DIR . CCLOAD_Storage::name('js')), true);
         }
 
         $custom = CCLOAD_ASSETS_DIR . CCLOAD_Storage::name('css');
@@ -39,17 +82,7 @@ class CCLOAD_Assets {
                 ['ccload-cookieconsent-css'], filemtime($custom));
         }
 
-        // Pass consent categories to the frontend
-        $wp_consent_api = new CCLOAD_WP_Consent_API();
-        if ($wp_consent_api->is_wp_consent_api_active()) {
-            // Apply the same mode as PHP even to legacy configurations with a literal mode.
-            wp_add_inline_script('ccload-cookieconsent-js', '(function (api, mode) {
-                if (!api || typeof api.run !== "function") return;
-                const run = api.run;
-                api.run = function (config, ...args) {
-                    return run.call(this, Object.assign({}, config, {mode: mode}), ...args);
-                };
-            })(window.CookieConsent, ' . wp_json_encode($wp_consent_api->configured_mode()) . ');');
+        if ($active) {
             wp_localize_script(
                 'ccload-cookieconsent-config',
                 'ccload_consent_api_mapping',
@@ -60,6 +93,9 @@ class CCLOAD_Assets {
     }
 
     public function should_load_for_current_user() {
+        if ($this->preview) {
+            return true;
+        }
         $options = get_option('ccload_display_for_roles', ['mode'=>'all','roles'=>[]]);
         $mode = $options['mode'];
         $roles = $options['roles'];

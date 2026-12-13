@@ -8,12 +8,13 @@ final class CCLOAD_Storage {
     public static function defaults() {
         return [
             'schema' => 1, 'js' => '', 'css' => '', 'mode' => 'opt-in',
+            'gpc' => ['enabled' => false, 'categories' => array_fill_keys(['functional', 'preferences', 'statistics-anonymous', 'statistics', 'marketing'], 'deny')],
             'regions' => ['source' => 'off', 'object' => '', 'country' => '', 'region' => '', 'profiles' => []],
         ];
     }
 
     public static function read() {
-        return get_option(self::KEY, self::defaults());
+        return get_option(self::KEY, []) + self::defaults();
     }
 
     public static function name($type, $state = null) {

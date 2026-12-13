@@ -51,4 +51,15 @@ foreach (['cloudflare', 'cloudfront', 'filter', 'cookie', 'javascript'] as $sour
     check_storage(true, "$source resolution");
 }
 remove_filter('ccload_location', $callback);
+$tested['source'] = 'cloudflare';
+CCLOAD_Storage::save(['regions' => $tested]);
+$_SERVER['HTTP_CF_IPCOUNTRY'] = 'AU';
+$_SERVER['HTTP_CF_REGION_CODE'] = 'Victoria';
+$preview = new WP_REST_Request('POST', '/ccload/v1/resolve');
+$preview->set_body_params(['ccload_preview' => true, 'simulate_location' => true, 'country' => 'US', 'region' => 'California']);
+wp_set_current_user(0);
+check_storage(CCLOAD_Regions::resolve($preview)->get_data() === ['id' => $p[3]['id']], 'anonymous preview ignored and metadata private');
+wp_set_current_user(1);
+$result = CCLOAD_Regions::resolve($preview)->get_data();
+check_storage($result['id'] === $p[1]['id'] && $result['details'][2] === 'California', 'admin location simulation');
 check_storage(CCLOAD_Backup::restore($backup) === '', 'restore settings after matching checks');

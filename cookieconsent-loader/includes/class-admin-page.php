@@ -155,7 +155,7 @@ class CCLOAD_Admin_Page {
 
     public function render_admin_page() {
         $tabs = ['general' => 'General', 'default' => 'Default configuration', 'profiles' => 'Regional profiles',
-            'location' => 'Geolocation', 'appearance' => 'Appearance', 'integrations' => 'Integrations'];
+            'location' => 'Geolocation', 'appearance' => 'Appearance', 'integrations' => 'Integrations', 'diagnostics' => 'Diagnostics'];
         if ($this->can_edit_js()) {
             $tabs['backup'] = 'Backup & recovery';
         }
@@ -190,6 +190,9 @@ class CCLOAD_Admin_Page {
                     break;
                 case 'location':
                     CCLOAD_Region_Editor::location($regions, $this->can_edit_js());
+                    break;
+                case 'diagnostics':
+                    $this->diagnostics($state);
                     break;
                 case 'integrations':
                     $this->integrations($state);
@@ -273,6 +276,28 @@ class CCLOAD_Admin_Page {
         <?php
     }
 
+    private function diagnostics($state) {
+        $api = new CCLOAD_WP_Consent_API();
+        ?>
+        <h2>Test location and consent</h2>
+        <p>Source — <?php echo esc_html(CCLOAD_Regions::SOURCES[$state['regions']['source']]); ?><br>
+        CookieConsent — <?php echo esc_html(get_option('ccload_cookieconsent_version') ?: 'missing'); ?>
+        (<?php echo $api::supports_gpc() ? 'supports GPC' : 'GPC unavailable'; ?>)<br>
+        Required files — <?php echo (new CCLOAD_Assets())->has_required_assets() ? 'ready' : 'missing'; ?><br>
+        WP Consent API — <?php echo $api->is_wp_consent_api_active() ? 'active' : 'inactive'; ?><br>
+        GPC sync — <?php echo $state['gpc']['enabled'] ? 'enabled' : 'disabled'; ?></p>
+        <form method="post" action="<?php echo esc_url(home_url('/')); ?>" target="_blank" rel="noopener">
+            <?php wp_nonce_field('ccload_preview', 'ccload_preview_nonce'); ?>
+            <p>Leave both fields empty to inspect your actual location. Enter either field to replace both location values for this page only.</p>
+            <label>Country <input name="ccload_country" placeholder="US"></label>
+            <label>Subdivision <input name="ccload_region" placeholder="California"></label>
+            <p><label><input type="checkbox" name="ccload_simulate" value="1"> Predict WP updates with GPC on</label></p>
+            <p>The preview bypasses role restrictions. GPC sync is a dry run. CookieConsent sees your real browser signal and existing choice. Site scripts and banner interactions still run normally and may set cookies. Use a fresh browser profile on staging.</p>
+            <?php submit_button('Open one-page preview'); ?>
+        </form>
+        <?php
+    }
+
     private function integrations($state) {
         $api = new CCLOAD_WP_Consent_API();
         ?>
@@ -293,10 +318,19 @@ class CCLOAD_Admin_Page {
             <?php submit_button('Save mappings', 'primary', 'ccload-save-mapping', true, ['disabled' => 'disabled']); ?>
         </form>
         <?php
+        $api->render_gpc($state['gpc']);
     }
 
     public function handle_form_submission() {
         if (!current_user_can('manage_options')) {
+            return;
+        }
+        if (isset($_POST['ccload_gpc_nonce'])) {
+            check_admin_referer('ccload_gpc', 'ccload_gpc_nonce');
+            $settings = ['enabled' => ($_POST['gpc_enabled'] ?? '') === '1', 'categories' => wp_unslash($_POST['gpc'] ?? [])];
+            $error = CCLOAD_WP_Consent_API::supports_gpc() && CCLOAD_WP_Consent_API::valid_gpc($settings)
+                ? CCLOAD_Storage::save(['gpc' => $settings]) : 'Invalid settings or incompatible CookieConsent version.';
+            $this->notice($error ?: 'GPC settings saved. Clear any page caches.', !$error);
             return;
         }
         if (isset($_POST['ccload_regions_nonce'])) {
