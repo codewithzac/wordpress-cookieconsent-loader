@@ -7,14 +7,16 @@ final class CCLOAD_Storage {
 
     public static function defaults() {
         return [
-            'schema' => 1, 'js' => '', 'css' => '', 'mode' => 'opt-in',
+            'schema' => 1, 'js' => '', 'css' => '',
             'gpc' => ['enabled' => false, 'categories' => array_fill_keys(['functional', 'preferences', 'statistics-anonymous', 'statistics', 'marketing'], 'deny')],
             'regions' => ['source' => 'off', 'object' => '', 'country' => '', 'region' => '', 'profiles' => []],
         ];
     }
 
     public static function read() {
-        return get_option(self::KEY, []) + self::defaults();
+        $state = get_option(self::KEY, []) + self::defaults();
+        unset($state['mode']); // Ignore the pre-rc.5 global override.
+        return $state;
     }
 
     public static function name($type, $state = null) {
@@ -99,6 +101,7 @@ final class CCLOAD_Storage {
         try {
             $old = self::read();
             $state = array_replace($old, $changes);
+            unset($state['mode']); // Older migration helpers can still supply this key.
             $encoded = json_encode($state);
             if (!$encoded || strlen($encoded) > self::LIMIT) {
                 return 'Configuration must be valid UTF-8 and fit within 4 MiB.';

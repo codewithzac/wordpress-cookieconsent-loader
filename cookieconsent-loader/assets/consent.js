@@ -7,7 +7,7 @@
         const signal = navigator.globalPrivacyControl === true;
         const enabled = typeof api.getConfig === 'function' && api.getConfig('respectGpc') === true;
         const valid = typeof api.validConsent === 'function' ? api.validConsent() : null;
-        const ready = settings.mode && settings.supported && settings.gpc.enabled &&
+        const ready = settings.active && settings.supported && settings.gpc.enabled &&
             enabled && valid === false && typeof window.wp_set_consent === 'function';
         const actions = Object.entries(settings.gpc.categories).filter(([, value]) => value !== 'unchanged');
         if (settings.preview) {
@@ -25,18 +25,30 @@
         }
     }
 
+    let published = false;
+    function publish() {
+        if (published || !settings.active) return;
+        const mode = api.getConfig('mode');
+        if (mode !== 'opt-in' && mode !== 'opt-out') return;
+        published = true;
+        // Apply GPC before opt-out listeners can see an implicit grant.
+        sync();
+        window.wp_consent_type = mode === 'opt-out' ? 'optout' : 'optin';
+        document.dispatchEvent(new CustomEvent('wp_consent_type_defined'));
+    }
+
     const run = api.run;
-    api.run = function (config, ...args) {
-        const result = run.call(this, settings.mode ? Object.assign({}, config, {mode: settings.mode}) : config, ...args);
-        if (settings.preview || (settings.supported && settings.gpc.enabled && navigator.globalPrivacyControl === true)) {
-            Promise.resolve(result).then(() => {
-                if (typeof window.wp_set_consent !== 'function' && document.readyState === 'loading') {
-                    document.addEventListener('DOMContentLoaded', sync, {once: true});
-                } else {
-                    sync();
-                }
-            }, () => {});
-        }
+    api.run = function (...args) {
+        const result = run.apply(this, args);
+        Promise.resolve(result).then(() => {
+            if (!settings.active) {
+                if (settings.preview) sync();
+            } else if (typeof window.wp_set_consent !== 'function' && document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', publish, {once: true});
+            } else {
+                publish();
+            }
+        }).catch(() => console.warn('CookieConsent Loader could not synchronise the consent mode.'));
         return result;
     };
 })(window.CookieConsent, window.ccloadConsent);

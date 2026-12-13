@@ -79,7 +79,7 @@ class CCLOAD_Region_Editor {
                 <div class="notice notice-warning inline" id="ccload-location-warning"><p><strong>Check your provider’s values.</strong> The loader does not translate names into codes. CA could match Canada or California. You are responsible for verifying that these values match the visitors you intend to reach.</p></div>
                 <p><label><input type="checkbox" name="profile[enabled]" value="1" <?php checked($values['enabled']); ?>> Enabled</label></p>
                 <label for="ccload-code">Configuration JavaScript</label>
-                <p class="description">Save a complete CookieConsent configuration. CSS is shared. When WP Consent API is active, the default mode and category mappings apply to every profile.</p>
+                <p class="description">Save a complete CookieConsent configuration. CSS is shared. Set the mode in this configuration. WP Consent API follows it in the browser. Category mappings are shared.</p>
                 <textarea id="ccload-code" data-editor class="large-text code" rows="24" name="profile[js]"><?php echo esc_textarea($values['js']); ?></textarea>
                 <p><button class="button button-primary" name="profile_action" value="save">Save profile</button></p>
                 <?php if (!$new) : ?>

@@ -70,7 +70,7 @@ class CCLOAD_Assets {
             }
             $dependency = 'ccload-consent';
             wp_enqueue_script($dependency, CCLOAD_STATIC_URL . 'consent.js', $deps, filemtime(CCLOAD_STATIC_DIR . 'consent.js'), true);
-            wp_add_inline_script($dependency, 'window.ccloadConsent = ' . wp_json_encode(['mode' => $active ? $wp_consent_api->configured_mode() : '',
+            wp_add_inline_script($dependency, 'window.ccloadConsent = ' . wp_json_encode(['active' => $active,
                 'gpc' => CCLOAD_Storage::read()['gpc'], 'preview' => $this->preview,
                 'simulate' => $this->preview && isset($_POST['ccload_simulate']),
                 'supported' => CCLOAD_WP_Consent_API::supports_gpc()]) . ';', 'before');

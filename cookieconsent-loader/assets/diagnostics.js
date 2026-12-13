@@ -14,15 +14,19 @@
                 if (typeof window[name] !== 'function') missing.push(name);
             }
         }
-        const mode = window.wp_consent_type ?? window.wp_fallback_consent_type;
+        const mode = window.wp_consent_type;
+        const loaded = window.CookieConsent?.getConfig?.('mode');
         panel.textContent = 'WP Consent API in PHP ' + (active ? 'active' : 'inactive') +
-            (active ? ' · WP mode ' + (mode || 'unset') : '') +
+            ' · CookieConsent ' + (loaded || 'pending') +
+            (active ? ' · PHP fallback ' + (window.wp_fallback_consent_type || 'unset') +
+                ' · WP mode ' + (mode || 'pending') : '') +
             (missing.length ? ' · Missing in browser — ' + missing.join(', ') +
                 '. Check script errors, optimisation and page caches.' : ' · Expected browser APIs available');
-        if (active && mode && window.ccloadConsent?.mode && mode !== window.ccloadConsent.mode.replace('-', '')) {
-            panel.textContent += ' · WP and loader modes differ';
+        if (active && mode && loaded && mode !== loaded.replace('-', '')) {
+            panel.textContent += ' · WP and CookieConsent modes differ';
         }
     }
+    document.addEventListener('wp_consent_type_defined', inspect);
     if (document.readyState === 'complete') inspect();
     else window.addEventListener('load', inspect, {once: true});
 })();

@@ -16,7 +16,7 @@ For a visitor with country `AU` and region `Victoria`, the loader tries `AU-Vict
 
 **Check ambiguous values.** A bare `CA` can match a Canadian country code or a California subdivision code. Use `US-CA` for California if the service supplies `US` and `CA`. If it supplies `US` and `California`, use `US-California` or `California`. Verify the intended audience with your own service.
 
-Keep the default conservative. All profiles use the same CSS and library. When WP Consent API is active, the original global mode and category mappings still apply to every profile. Keep category identifiers, cookie name, scope and consent revision consistent across configurations. The loader stores no visitor location or previous profile and does not reset consent on travel.
+Keep the default conservative. All profiles use the same CSS and library. Set the consent mode in each script. WP Consent API follows the loaded configuration in the browser. Category mappings remain shared. Keep category identifiers, cookie name, scope and consent revision consistent across configurations. The loader stores no visitor location or previous profile and does not reset consent on travel.
 
 ## Choose one source
 

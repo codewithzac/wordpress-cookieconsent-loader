@@ -1,8 +1,8 @@
-# CookieConsent Loader 0.5.0-rc.4 review
+# CookieConsent Loader 0.5.0-rc.5 review
 
 Build both packages with `python3 build.py`. With the npm package `@wp-playground/cli` installed and wp-playground-cli on PATH, run `python3 tests/run-storage.py`. The tests use disposable sites. Follow the README migration instructions for any existing site.
 
-1. Upload the branch's cookieconsent-loader.zip through WordPress. Check that the plugin version is 0.5.0-rc.4 and the missing library notice appears on a clean install.
+1. Upload the branch's cookieconsent-loader.zip through WordPress. Check that the plugin version is 0.5.0-rc.5 and the missing library notice appears on a clean install.
 2. Select a CookieConsent release and install it. Save the default configuration and confirm the banner appears in a fresh private window. Verify the library URLs use the selected version and the configuration URL contains a content hash.
 3. Enable WP Consent API. Limit display to administrators, map analytics to statistics and save the mapping. Reload and check the display restriction. Change the restriction and confirm the mapping survives. Check both a logged-in administrator and a logged-out visitor with page caching disabled.
 4. On Integrations, map two categories to the same destination and save. Verify both persist. Turn off syntax highlighting in your user profile. Verify plain text editing and manual category entry work. Turn highlighting back on.
@@ -15,7 +15,8 @@ Build both packages with `python3 build.py`. With the npm package `@wp-playgroun
 - Compare a full administrator with an account limited to managing options. Only the former should have library and file editing controls. With file editing disabled, confirm display and mapping settings remain usable. Check that a CSS-only editor cannot change JS or consent mode.
 - Confirm activation is refused on a disposable Multisite installation.
 - Install a release, then simulate missing GitHub metadata and changed CDN bytes separately. Check that each failure preserves both installed files and the recorded version.
-- With WP Consent API enabled, check the initial opt-in mode. Try each selector setting with a conflicting JS mode and confirm CookieConsent.getConfig('mode') and wp_get_consent_type() agree. Repeat without WP Consent API and confirm JS controls the mode.
+- With WP Consent API enabled, set the default configuration to opt-in and a regional script to opt-out. Check both profiles with GPC on and off. PHP should stay optin. Browser diagnostics should show optin or optout matching the loaded script. Confirm the mode event fires once, after any GPC updates. Repeat with WP Consent API disabled.
+- Restore an older backup with an override that conflicts with its script. Check that the script wins and the new export omits the old global override.
 - Check an excluded visitor retains the prior consent provider's result. For an included visitor, remove a required library file on staging and confirm no banner scripts load and WP Consent API returns optin. Restore the file afterwards.
 
 ## Regional branch
@@ -42,7 +43,7 @@ Run `node tests/locations.cjs` to check JavaScript field selection. The storage 
 1. Export a 0.4 backup and upgrade. Check that existing scripts are unchanged, sync is off and each category defaults to Deny. Save a mix of all three actions and round-trip the backup.
 2. Enable WP Consent API, enable sync and set `respectGpc: true` only in a profile matching California. In Diagnostics use US and California with predicted GPC. Compare with AU and Victoria and with both fields blank. Check the real signal stays unchanged and the preview sends no GPC updates.
 3. In a clean browser with real GPC enabled, use the normal site with a matching profile. Check the WP category cookies and confirm no CookieConsent decision was manufactured. Make an explicit choice through preferences, reload and verify it wins. Clear site data between independent scenarios.
-4. Check downgrade to 3.1 disables GPC settings and 3.2 restores them. Check ordinary mappings and shared mode with sync off.
+4. Check downgrade to 3.1 disables GPC settings and 3.2 restores them. Check ordinary mappings and the loaded mode with sync off.
 
 For the JavaScript integration test install jsdom separately and run `node tests/gpc.cjs /path/to/cookieconsent.umd.js /path/to/wp-consent-api.js` with each supported library version under test. Neither external script is distributed here.
 

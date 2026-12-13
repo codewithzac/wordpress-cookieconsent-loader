@@ -70,6 +70,7 @@ class CCLOAD_WP_Consent_API {
         if ($this->is_wp_consent_api_active()) {
             $plugin = plugin_basename(CCLOAD_PLUGIN_DIR . 'cookieconsent-loader.php');
             add_filter("wp_consent_api_registered_{$plugin}", [$this, 'is_registered']);
+            add_filter('wp_consent_api_waitfor_consent_hook', [$this, 'wait_for_mode']);
             add_filter('wp_get_consent_type', [$this, 'set_consent_type'], 100);
         }
     }
@@ -82,19 +83,13 @@ class CCLOAD_WP_Consent_API {
         return defined('WP_CONSENT_API_VERSION');
     }
 
-    public function configured_mode() {
-        return CCLOAD_Storage::read()['mode'] === 'opt-out' ? 'opt-out' : 'opt-in';
+    public function wait_for_mode($wait) {
+        return $wait || ($this->assets->should_load_for_current_user() && $this->assets->has_required_assets());
     }
 
     public function set_consent_type($consent_type) {
-        if (!$this->assets->should_load_for_current_user()) {
-            return $consent_type;
-        }
-        // A missing banner must never grant implicit consent to included visitors.
-        if (!$this->assets->has_required_assets()) {
-            return 'optin';
-        }
-        return $this->configured_mode() === 'opt-out' ? 'optout' : 'optin';
+        // PHP cannot know which script the browser will ultimately initialise.
+        return $this->assets->should_load_for_current_user() ? 'optin' : $consent_type;
     }
 
     /**

@@ -254,22 +254,12 @@ class CCLOAD_Admin_Page {
 
     private function editor($state, $css) {
         $allowed = $css ? $this->can_edit_css() : $this->can_edit_js();
-        $api = new CCLOAD_WP_Consent_API();
         ?>
         <h2><?php echo $css ? 'Shared custom CSS' : 'Default JavaScript'; ?></h2>
         <p><?php echo $css ? 'Applies to every profile. Clear the editor to remove custom styling.' : 'Used when geolocation is off, no profile matches or a lookup fails.'; ?></p>
         <form method="post">
             <?php if ($allowed) { wp_nonce_field('ccload_save_files', 'ccload_nonce'); } ?>
             <input type="hidden" name="asset" value="<?php echo $css ? 'css' : 'js'; ?>">
-            <?php if (!$css && $api->is_wp_consent_api_active()) : ?>
-                <label>WP Consent API mode
-                    <select name="ccload_mode" <?php disabled(!$allowed); ?>>
-                        <option value="opt-in" <?php selected($state['mode'], 'opt-in'); ?>>Opt-in</option>
-                        <option value="opt-out" <?php selected($state['mode'], 'opt-out'); ?>>Opt-out</option>
-                    </select>
-                </label>
-                <p class="description">While WP Consent API is active this overrides the JavaScript mode in every profile. Deactivating the integration restores each script’s own mode.</p>
-            <?php endif; ?>
             <textarea class="large-text code" rows="24" data-editor id="ccload-code" name="code" aria-label="<?php echo $css ? 'Custom CSS' : 'Default JavaScript'; ?>" <?php wp_readonly(!$allowed); ?>><?php echo esc_textarea($css ? $state['css'] : self::template_js($state)); ?></textarea>
             <?php if ($allowed) { submit_button($css ? 'Save CSS' : 'Save configuration'); } else { echo '<p>Read-only for this account.</p>'; } ?>
         </form>
@@ -303,7 +293,7 @@ class CCLOAD_Admin_Page {
         $api = new CCLOAD_WP_Consent_API();
         ?>
         <h2>WP Consent API</h2>
-        <p><?php echo $api->is_wp_consent_api_active() ? 'Active. The default configuration controls the shared consent mode.' : 'Inactive. Mappings can be prepared now and will apply when WP Consent API is active.'; ?></p>
+        <p><?php echo $api->is_wp_consent_api_active() ? 'Active. WP Consent API starts in opt-in and follows the loaded CookieConsent configuration in the browser.' : 'Inactive. Mappings can be prepared now and will apply when WP Consent API is active.'; ?></p>
         <p>Mappings are shared across profiles. Multiple categories can use the same destination. With the supplied callbacks the last mapped choice wins, so test mixed choices.</p>
         <p class="description">Use consistent category names in all configurations. Remove obsolete mappings by choosing “Do not map”.</p>
         <?php foreach (array_merge([self::template_js($state)], array_column($state['regions']['profiles'], 'js')) as $code) : ?>
@@ -373,13 +363,6 @@ class CCLOAD_Admin_Page {
                 return;
             }
             $changes = [$key => $code];
-            if ($key === 'js' && isset($_POST['ccload_mode'])) {
-                if (!in_array($_POST['ccload_mode'], ['opt-in', 'opt-out'], true)) {
-                    $this->notice('Invalid consent mode.', false);
-                    return;
-                }
-                $changes['mode'] = $_POST['ccload_mode'];
-            }
             $error = CCLOAD_Storage::save($changes);
             $this->notice($error ?: 'Changes saved. Clear any page caches.', !$error);
         }
