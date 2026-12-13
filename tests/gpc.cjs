@@ -11,6 +11,7 @@ async function visit({failure = '', signal = true, profile = true, supported = t
         const el = w.document.createElement('script');
         el.textContent = source;
         w.document.head.appendChild(el);
+        return el;
     };
     if (cookie) w.document.cookie = cookie;
     if (prior) w.document.cookie = 'wp_statistics=' + prior;
@@ -20,7 +21,17 @@ async function visit({failure = '', signal = true, profile = true, supported = t
     if (failure === 'blocked') {
         Object.defineProperty(w.document, 'cookie', {get() { return ''; }, set() {}});
     }
-    if (active && failure !== 'late') script(wp);
+    if (failure === 'stale') {
+        w.document.cookie = 'wp_marketing=allow';
+        const descriptor = Object.getOwnPropertyDescriptor(w.Document.prototype, 'cookie');
+        Object.defineProperty(w.document, 'cookie', {
+            get() { return descriptor.get.call(this); },
+            set(value) { if (!value.startsWith('wp_')) descriptor.set.call(this, value); }
+        });
+    }
+    const delayed = ['late', 'timeout', 'choice'].includes(failure);
+    if (active && !delayed) script(wp);
+    if (failure === 'throw') w.wp_set_consent = () => { throw new Error('storage unavailable'); };
     const events = [];
     w.document.addEventListener('wp_consent_type_defined', () => events.push({
         mode:w.wp_consent_type, cookies:w.document.cookie, marketing:w.wp_has_consent?.('marketing')
@@ -33,8 +44,38 @@ async function visit({failure = '', signal = true, profile = true, supported = t
         .replace('CookieConsent.run(ccConfig)', 'window.done = CookieConsent.run(ccConfig)'));
     await w.done;
     await new Promise(resolve => setTimeout(resolve, 10));
-    if (failure === 'late') script(wp);
-    if (failure) return w;
+    if (delayed) {
+        assert.equal(events.length, 0);
+        if (failure === 'choice') w.CookieConsent.acceptCategory('all');
+        const notified = new Promise(resolve => w.document.addEventListener('wp_consent_type_defined', resolve, {once:true}));
+        if (failure !== 'timeout') script(wp);
+        await Promise.race([notified, new Promise(resolve => w.setTimeout(resolve, 3000))]);
+        if (failure === 'timeout') {
+            w.document.cookie = 'wp_marketing=allow';
+            const tag = script(wp);
+            tag.dispatchEvent(new w.Event('load'));
+        }
+    }
+    if (failure) {
+        assert.equal(events.length, 1, failure);
+        const recovered = failure === 'late' || failure === 'choice';
+        assert.equal(w.wp_consent_type, recovered ? 'optout' : 'optin', failure);
+        assert.equal(!!w.ccloadConsent.syncError, !recovered, failure);
+        if (failure === 'late') assert.match(events[0].cookies, /wp_marketing=deny/);
+        if (failure === 'choice') {
+            assert.ok(w.CookieConsent.validConsent());
+            assert.doesNotMatch(w.document.cookie, /wp_marketing=deny/);
+        } else {
+            assert.equal(w.wp_has_consent('marketing'), false, failure);
+        }
+        if (failure === 'stale') {
+            assert.match(w.document.cookie, /wp_marketing=allow/);
+            assert.ok(w.wp_has_consent('statistics'));
+            w.CookieConsent.acceptCategory('all');
+            assert.ok(w.wp_has_consent('marketing'));
+        }
+        return w;
+    }
     assert.equal(w.CookieConsent.getConfig('mode'), mode);
     assert.equal(events.length, active ? 1 : 0);
     if (active) {
@@ -82,13 +123,9 @@ async function visit({failure = '', signal = true, profile = true, supported = t
         page.close();
     }
     console.log('PASS GPC integration', process.argv[2]);
-    if (process.argv.includes('--failure-cases')) {
-        for (const failure of ['late', 'blocked']) {
-            const page = await visit({failure});
-            const allowed = page.wp_has_consent('marketing');
-            console.log(failure, 'mode', page.wp_consent_type, 'marketing allowed', allowed);
-            page.close();
-            if (allowed) process.exitCode = 1;
-        }
+    for (const failure of ['late', 'blocked', 'stale', 'throw', 'choice', 'timeout']) {
+        const page = await visit({failure, fallback:'optout', prior:'allow'});
+        page.close();
+        console.log('PASS', failure);
     }
 })();

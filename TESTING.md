@@ -1,8 +1,8 @@
-# CookieConsent Loader 0.5.0-rc.6 review
+# CookieConsent Loader 0.5.0-rc.7 review
 
 Build both packages with `python3 build.py`. With the npm package `@wp-playground/cli` installed and wp-playground-cli on PATH, run `python3 tests/run-storage.py`. The tests use disposable sites. Follow the README migration instructions for any existing site.
 
-1. Upload the branch's cookieconsent-loader.zip through WordPress. Check that the plugin version is 0.5.0-rc.6 and the missing library notice appears on a clean install.
+1. Upload the branch's cookieconsent-loader.zip through WordPress. Check that the plugin version is 0.5.0-rc.7 and the missing library notice appears on a clean install.
 2. Select a CookieConsent release and install it. Save the default configuration and confirm the banner appears in a fresh private window. Verify the library URLs use the selected version and the configuration URL contains a content hash.
 3. Enable WP Consent API. Limit display to administrators, map analytics to statistics and save the mapping. Reload and check the display restriction. Change the restriction and confirm the mapping survives. Check both a logged-in administrator and a logged-out visitor with page caching disabled.
 4. On Integrations, map two categories to the same destination and save. Verify both persist. Turn off syntax highlighting in your user profile. Verify plain text editing and manual category entry work. Turn highlighting back on.
@@ -68,18 +68,16 @@ The storage suite mocks GitHub and CDN responses and blocks individual database 
 On staging, use **Verify and rebuild assets** before reinstalling an older installation. Confirm it explains the missing hashes. Reinstall the selected library once and repeat verification. No library download should occur during verification.
 
 
-## rc.6 consent regression checks
+## rc.7 consent regression checks
 
 Run `node tests/diagnostics.cjs`, `node tests/locations.cjs` and the jsdom integration test above. Repeat with CookieConsent 3.2.0 and 3.3.1. The integration test checks both PHP fallbacks, both profile modes and three prior cookie states for Leave unchanged. It also checks an explicit choice after GPC.
 
-### Known failure cases to retest before release
+### Delayed API and storage failure tests
 
-Append `--failure-cases` to the jsdom integration test command. It exits with status 1 if either failure case allows Marketing.
+The jsdom integration test includes these regression cases automatically. Test a normal page on staging as well. The Diagnostics preview skips consent writes. Use an opt-out profile with respectGpc enabled, no existing CookieConsent decision, GPC on and Marketing set to Deny. Observe the mode event, the WP category cookie and `wp_has_consent('marketing')`.
 
-In an isolated browser fixture use an opt-in PHP fallback, an opt-out profile with respectGpc enabled, no previous decision, browser GPC on and Marketing set to Deny. Use a normal page because preview skips GPC writes. Observe the mode event, WP category cookie and `wp_has_consent('marketing')`.
-
-1. Control — load WP Consent API before CookieConsent and permit cookies. Expect a denial by the time the mode event fires.
-2. Late API — delay the WP Consent API script until after DOMContentLoaded and CookieConsent initialisation. Check again when the API becomes available.
-3. Unavailable storage — load the API normally and simulate cookie writes being silently discarded. Check the effective category result even if the setter returns normally.
-
-In rc.6 cases 2 and 3 returned true for Marketing in jsdom with WP Consent API 2.1.0. The acceptance criterion is that a failed denial must not turn into an implicit grant. Also confirm that an existing explicit visitor decision still wins.
+1. With normal storage, expect an explicit denial before the opt-out mode event.
+2. Delay the API until after CookieConsent initialises but within two seconds. Expect one mode event after the denial. Repeat while making an explicit choice during the wait and confirm that GPC does not overwrite it.
+3. Delay the API past two seconds. Expect a single opt-in event and a warning. Check the category again after the delayed script loads.
+4. Simulate cookie writes being discarded or throwing. Expect opt-in and a denied category. Repeat with a stale Marketing Allow cookie and confirm unrelated stored choices are preserved. Make an explicit decision and check that the page-only safeguard yields to it.
+5. Repeat without an applicable GPC signal. The profile mode should apply normally.

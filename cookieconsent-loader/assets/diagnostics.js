@@ -22,6 +22,8 @@
                 ' · WP mode ' + (mode || 'pending') : '') +
             (missing.length ? ' · Missing in browser — ' + missing.join(', ') +
                 '. Check script errors, optimisation and page caches.' : ' · Expected browser APIs available');
+        if (window.ccloadConsent?.syncError) panel.textContent += " · " + window.ccloadConsent.syncError;
+        if (active && window.navigator?.cookieEnabled === false) panel.textContent += " · Browser cookies disabled. GPC denials may require opt-in fallback.";
         if (active && mode && loaded && mode !== loaded.replace('-', '')) {
             panel.textContent += ' · WP and CookieConsent modes differ';
         }

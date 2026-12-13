@@ -22,3 +22,7 @@ assert.match(inspect(runtime), /WP mode optin · Expected browser APIs available
 runtime.wp_consent_type = 'optout';
 assert.match(inspect(runtime), /modes differ/);
 console.log('PASS browser consent diagnostics');
+
+runtime.ccloadConsent.syncError = 'WP Consent API unavailable after 2 seconds.';
+runtime.navigator = {cookieEnabled:false};
+assert.match(inspect(runtime), /unavailable after 2 seconds.*cookies disabled/);

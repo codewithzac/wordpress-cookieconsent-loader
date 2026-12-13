@@ -2,7 +2,7 @@
 
 Load [CookieConsent by Orest Bida](https://cookieconsent.orestbida.com/) with a default configuration, optional regional profiles and optional WP Consent API synchronisation.
 
-## 0.5.0-rc.6 · release candidate
+## 0.5.0-rc.7 · release candidate
 
 Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from an earlier 0.4.0 build? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
 
@@ -59,7 +59,7 @@ On each requested install the loader checks the Git blob IDs for both CDN files 
 
 **Integrations → Initial PHP fallback** controls the server-side WP Consent API mode and the initial browser fallback. The default is Opt-in. Selecting Opt-out can allow processing before the browser resolves a region or applies GPC. If required files are missing, the loader requests opt-in. Older backups without this setting restore Opt-in. The old global override is ignored.
 
-The loaded CookieConsent configuration always determines the final browser mode. With the required assets present, the loader asks compatible integrations to wait. After CookieConsent initialises, the loader reads `CookieConsent.getConfig('mode')`, applies any eligible GPC updates, sets `window.wp_consent_type` to `optin` or `optout` and dispatches `wp_consent_type_defined` on the document. Server-side processing cannot be changed retroactively. Previously stored category decisions can still apply.
+The loaded CookieConsent configuration determines the browser mode unless a required GPC denial cannot be verified. With the required assets present, the loader asks compatible integrations to wait. After CookieConsent initialises, the loader reads `CookieConsent.getConfig('mode')`, applies any eligible GPC updates, sets `window.wp_consent_type` to `optin` or `optout` and dispatches `wp_consent_type_defined` on the document. Server-side processing cannot be changed retroactively. Previously stored category decisions can still apply.
 
 ### Mapping categories and revisiting consent
 
@@ -93,7 +93,13 @@ For example, a visitor with GPC enabled and no previous choice loads an opt-out 
 
 GPC actions are independent of the ordinary mappings. A later explicit choice updates mapped categories through the supplied callbacks. Unmapped categories can retain a previous GPC value.
 
-> **Testing rc.6** — Verify actual category results on a normal page. If the WP Consent API script loads too late or the browser drops category cookie writes, an opt-out profile can allow a category configured as Deny. The Diagnostics preview predicts writes and cannot confirm persistence.
+#### If WordPress cannot apply a GPC denial
+
+When a GPC action is due and the WP Consent API functions are unavailable, the loader waits up to two seconds after CookieConsent initialises. It checks again for a visitor choice before sending any updates. If a denial is required, the loader uses opt-in while waiting and checks both the stored WP denial and the category result before announcing opt-out.
+
+If the API times out or a denial cannot be verified, the browser stays in opt-in for that page. This can also affect categories set to **Leave unchanged** when they have no stored choice. No extra decision cookie is created. If an old Allow cookie still grants a denied category, the loader temporarily guards calls to `window.wp_has_consent` for the denied categories until CookieConsent records a valid choice. This cannot change an earlier server response, calls already made, saved function references or third-party code reading cookies directly.
+
+Check `window.ccloadConsent.syncError` and the browser console on the affected page. Diagnostics can flag missing APIs and disabled cookies. Its dry run does not write or verify category cookies. Test the actual result on a normal page after clearing caches.
 
 WP Consent API can retain its category cookies after GPC disappears or the visitor moves regions. The loader does not automatically reverse them or create a separate decision cookie. Map categories that later explicit choices should update. Browser updates cannot prevent earlier server processing or tags that have already run.
 
