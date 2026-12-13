@@ -111,6 +111,19 @@ class CCLOAD_Admin_Page {
     }
 
 
+    private function can_update_library() {
+        return current_user_can('manage_options') && current_user_can('update_plugins')
+            && wp_is_file_mod_allowed('ccload_update_library');
+    }
+
+    private function can_edit_css() {
+        return current_user_can('manage_options') && current_user_can('edit_plugins');
+    }
+
+    private function can_edit_js() {
+        return $this->can_edit_css() && current_user_can('unfiltered_html');
+    }
+
     public function enqueue_admin_assets($hook) {
         if ($hook !== 'settings_page_ccload-admin') {
             return;
@@ -128,9 +141,11 @@ class CCLOAD_Admin_Page {
         wp_enqueue_script('jshint', 'https://cdn.jsdelivr.net/npm/jshint@2.13.6/dist/jshint.js', [], null, true);
         wp_enqueue_script('codemirror-js-lint', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/lint/javascript-lint.js', ['codemirror-mode-js', 'codemirror-lint-js', 'jshint'], null, true);
         wp_enqueue_script('ccload-admin', CCLOAD_ASSETS_URL . 'admin.js',
-            ['jquery', 'codemirror-js-lint', 'codemirror-mode-css'], '0.3.2', true);
+            ['jquery', 'codemirror-js-lint', 'codemirror-mode-css'], filemtime(CCLOAD_ASSETS_DIR . 'admin.js'), true);
         $api = new CCLOAD_WP_Consent_API();
         wp_localize_script('ccload-admin', 'ccloadEditor', [
+            'editJS' => $this->can_edit_js(),
+            'editCSS' => $this->can_edit_css(),
             'mapping' => $api->get_category_mapping(),
             'categories' => $api->get_wp_consent_api_categories(),
         ]);
@@ -162,7 +177,11 @@ class CCLOAD_Admin_Page {
         $css_filetime = $css_exists ? date('Y-m-d H:i:s e', filemtime($css_path)) : 'N/A';
 
         // Fetch all releases
-        $this->releases = $this->github_updater->get_all_releases();
+        $can_update = $this->can_update_library();
+        $can_js = $this->can_edit_js();
+        $can_css = $this->can_edit_css();
+        $api = new CCLOAD_WP_Consent_API();
+        $this->releases = $can_update ? $this->github_updater->get_all_releases() : [];
 
         ?>
         <div class="wrap">
@@ -189,6 +208,7 @@ class CCLOAD_Admin_Page {
             </table>
 
             <hr>
+            <?php if ($can_update) : ?>
             <h2>Select a Version to Update</h2>
             <p class="description">Select a release and click "Update to Selected Release" to download JS and CSS files for that version.</p>
             <form method="post">
@@ -215,6 +235,9 @@ class CCLOAD_Admin_Page {
                 <p><input type="submit" class="button button-primary" name="ccload_update_version_action" value="Update to Selected Release"></p>
             </form>
 
+            <?php else : ?>
+                <p>Library updates require permission to update plugins.</p>
+            <?php endif; ?>
             <hr>
             <form method="post" action="options.php">
                 <?php
@@ -227,13 +250,28 @@ class CCLOAD_Admin_Page {
             <hr>
             <h2>Configuration JS</h2>
             <form method="post">
-                <?php wp_nonce_field('ccload_save_files','ccload_nonce'); ?>
-                <textarea id="ccload_config_js" name="ccload_config_js" style="width:100%; height:300px;"><?php echo esc_textarea($config_js); ?></textarea>
+                <?php if ($can_css) { wp_nonce_field('ccload_save_files', 'ccload_nonce'); } ?>
+                <?php if (!$can_js) : ?>
+                    <p>JavaScript is read-only. Editing requires plugin editing and unfiltered HTML permissions.</p>
+                <?php endif; ?>
+                <?php if ($api->is_wp_consent_api_active()) : ?>
+                    <label for="ccload-mode">Consent mode</label>
+                    <select id="ccload-mode" name="ccload_mode" <?php disabled(!$can_js); ?>>
+                        <option value="opt-in" <?php selected($api->configured_mode(), 'opt-in'); ?>>Opt-in</option>
+                        <option value="opt-out" <?php selected($api->configured_mode(), 'opt-out'); ?>>Opt-out</option>
+                    </select>
+                    <p class="description">While WP Consent API is active, this overrides the JavaScript mode for both systems. Defaults to opt-in. Use Save Files to apply.</p>
+                <?php endif; ?>
+                <textarea id="ccload_config_js" name="ccload_config_js" <?php disabled(!$can_js); ?> style="width:100%; height:300px;"><?php echo esc_textarea($config_js); ?></textarea>
 
                 <h2>Custom CSS</h2>
-                <textarea id="ccload_custom_css" name="ccload_custom_css" style="width:100%; height:300px;"><?php echo esc_textarea($custom_css); ?></textarea>
+                <textarea id="ccload_custom_css" name="ccload_custom_css" <?php disabled(!$can_css); ?> style="width:100%; height:300px;"><?php echo esc_textarea($custom_css); ?></textarea>
 
-                <p><input type="submit" class="button button-primary" value="Save Files"></p>
+                <?php if ($can_css) : ?>
+                    <p><input type="submit" class="button button-primary" value="Save Files"></p>
+                <?php else : ?>
+                    <p>File editing is disabled or unavailable for your account.</p>
+                <?php endif; ?>
             </form>
 
             <hr>
@@ -271,6 +309,9 @@ class CCLOAD_Admin_Page {
         }
         if (isset($_POST['ccload_update_nonce'])) {
             check_admin_referer('ccload_update_version', 'ccload_update_nonce');
+            if (!$this->can_update_library()) {
+                wp_die('You cannot update the library.', '', ['response' => 403]);
+            }
             $version = wp_unslash($_POST['ccload_selected_version'] ?? '');
             $result = $this->github_updater->download_files($version);
             if (is_wp_error($result)) {
@@ -282,12 +323,27 @@ class CCLOAD_Admin_Page {
 
         if (isset($_POST['ccload_nonce'])) {
             check_admin_referer('ccload_save_files', 'ccload_nonce');
+            $can_js = $this->can_edit_js();
+            if (!$this->can_edit_css() || (!$can_js && (isset($_POST['ccload_config_js']) || isset($_POST['ccload_mode'])))) {
+                wp_die('You cannot edit these files.', '', ['response' => 403]);
+            }
+            $mode = $_POST['ccload_mode'] ?? null;
+            if ($mode !== null && !in_array($mode, ['opt-in', 'opt-out'], true)) {
+                $this->notice('Invalid consent mode. No files were saved.', false);
+                return;
+            }
             $failed = [];
             foreach (['js' => 'ccload_config_js', 'css' => 'ccload_custom_css'] as $type => $field) {
+                if ($type === 'js' && !$can_js) {
+                    continue;
+                }
                 $editor = new CCLOAD_File_Editor($type);
                 if (!isset($_POST[$field]) || !$editor->save_contents(wp_unslash($_POST[$field]))) {
                     $failed[] = strtoupper($type);
                 }
+            }
+            if ($can_js && $mode !== null && !in_array('JS', $failed, true)) {
+                update_option('ccload_consent_mode', $mode);
             }
             if ($failed) {
                 $this->notice('Could not save ' . implode(' and ', $failed) . '. Check asset directory permissions.', false);

@@ -9,3 +9,11 @@ Use a staging site. Back up the configuration JS and custom CSS before replacing
 5. Save a visible CSS change and edit a banner label. Check both changes in a fresh visitor session and verify the changed assets have new URLs. Clear custom CSS and verify it stops loading.
 6. On a disposable test site, simulate a failed CSS download after a successful JS download. Both installed files and the recorded version should remain unchanged. Check that a failed editor write names the affected file.
 7. Uninstall on the disposable site and verify that the display, mapping and library options have been removed.
+
+## Security regression checks
+
+- Compare a full administrator with an account limited to managing options. Only the former should have library and file editing controls. With file editing disabled, confirm display and mapping settings remain usable. Check that a CSS-only editor cannot change JS or consent mode.
+- Confirm activation is refused on a disposable Multisite installation.
+- Install a release, then simulate missing GitHub metadata and changed CDN bytes separately. Check that each failure preserves both installed files and the recorded version.
+- With WP Consent API enabled, check the initial opt-in mode. Try each selector setting with a conflicting JS mode and confirm CookieConsent.getConfig('mode') and wp_get_consent_type() agree. Repeat without WP Consent API and confirm JS controls the mode.
+- Check an excluded visitor retains the prior consent provider's result. For an included visitor, remove a required file on staging and confirm no banner scripts load and WP Consent API returns optin. Restore the file afterwards.

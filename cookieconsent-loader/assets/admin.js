@@ -41,10 +41,10 @@
 
     $(function () {
         const js = CodeMirror.fromTextArea(document.getElementById('ccload_config_js'), {
-            lineNumbers: true, mode: 'javascript', gutters: ['CodeMirror-lint-markers'], lint: true
+            readOnly: !settings.editJS, lineNumbers: true, mode: 'javascript', gutters: ['CodeMirror-lint-markers'], lint: true
         });
         CodeMirror.fromTextArea(document.getElementById('ccload_custom_css'), {
-            lineNumbers: true, mode: 'css'
+            readOnly: !settings.editCSS, lineNumbers: true, mode: 'css'
         });
 
         const table = $('#ccload-consent-api-mapping-table tbody');

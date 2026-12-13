@@ -6,17 +6,20 @@ class CCLOAD_Assets {
         add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend_assets']);
     }
 
-    public function enqueue_frontend_assets() {
-        // Check if user should see the scripts
-        if (!$this->should_load_for_current_user()) {
-            return; // Don't enqueue if user doesn't match the criteria
-        }
-    
+    public function has_required_assets() {
         foreach (['config.js', 'umd.js', 'css'] as $suffix) {
             $path = CCLOAD_ASSETS_DIR . 'cookieconsent.' . $suffix;
             if (!is_file($path) || !is_readable($path) || filesize($path) <= 10) {
-                return;
+                return false;
             }
+        }
+
+        return true;
+    }
+
+    public function enqueue_frontend_assets() {
+        if (!$this->should_load_for_current_user() || !$this->has_required_assets()) {
+            return;
         }
 
         $version = get_option('ccload_cookieconsent_version', false);
@@ -34,6 +37,14 @@ class CCLOAD_Assets {
         // Pass consent categories to the frontend
         $wp_consent_api = new CCLOAD_WP_Consent_API();
         if ($wp_consent_api->is_wp_consent_api_active()) {
+            // Apply the same mode as PHP even to legacy configurations with a literal mode.
+            wp_add_inline_script('ccload-cookieconsent-js', '(function (api, mode) {
+                if (!api || typeof api.run !== "function") return;
+                const run = api.run;
+                api.run = function (config, ...args) {
+                    return run.call(this, Object.assign({}, config, {mode: mode}), ...args);
+                };
+            })(window.CookieConsent, ' . wp_json_encode($wp_consent_api->configured_mode()) . ');');
             wp_localize_script(
                 'ccload-cookieconsent-config',
                 'ccload_consent_api_mapping',
@@ -43,7 +54,7 @@ class CCLOAD_Assets {
 
     }
 
-    protected function should_load_for_current_user() {
+    public function should_load_for_current_user() {
         $options = get_option('ccload_display_for_roles', ['mode'=>'all','roles'=>[]]);
         $mode = $options['mode'];
         $roles = $options['roles'];

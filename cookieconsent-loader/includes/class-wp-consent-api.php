@@ -2,69 +2,38 @@
 
 class CCLOAD_WP_Consent_API {
 
-    public function init() {
-        // Check if the WP Consent API is available and then hook into it.
-        $config_path = CCLOAD_ASSETS_DIR . 'cookieconsent.config.js';
-        if ($this->is_wp_consent_api_active() && file_exists($config_path)) {
-            $plugin = plugin_basename(CCLOAD_PLUGIN_DIR . 'cookieconsent-loader.php');
-            add_filter("wp_consent_api_registered_{$plugin}", '__return_true');
+    private $assets;
 
-            // Set consent type based on plugin settings
+    public function init($assets) {
+        $this->assets = $assets;
+        if ($this->is_wp_consent_api_active()) {
+            $plugin = plugin_basename(CCLOAD_PLUGIN_DIR . 'cookieconsent-loader.php');
+            add_filter("wp_consent_api_registered_{$plugin}", [$this, 'is_registered']);
             add_filter('wp_get_consent_type', [$this, 'set_consent_type'], 100);
         }
     }
 
-    /**
-     * Check if the WP Consent API plugin is active.
-     *
-     * @return bool
-     */
+    public function is_registered($registered) {
+        return $registered || ($this->assets->should_load_for_current_user() && $this->assets->has_required_assets());
+    }
+
     public function is_wp_consent_api_active() {
         return defined('WP_CONSENT_API_VERSION');
     }
 
-    /**
-     * Set the consent type based on the plugin's settings.
-     *
-     * @param string $consent_type The default consent type.
-     * @return string The modified consent type ('optin' or 'optout').
-     */
-    public function set_consent_type($consent_type) {
-        $mode = $this->get_mode_from_config();
-        if ($mode === 'opt-out') {
-            return 'optout';
-        }
-        return 'optin';
+    public function configured_mode() {
+        return get_option('ccload_consent_mode', 'opt-in') === 'opt-out' ? 'opt-out' : 'opt-in';
     }
 
-    /**
-     * Get the consent mode from the JS config file.
-     *
-     * @return string 'opt-in' or 'opt-out'.
-     */
-    private function get_mode_from_config() {
-        $config_path = CCLOAD_ASSETS_DIR . 'cookieconsent.config.js';
-        if (!file_exists($config_path)) {
-            return 'opt-in'; // Default
+    public function set_consent_type($consent_type) {
+        if (!$this->assets->should_load_for_current_user()) {
+            return $consent_type;
         }
-
-        $config_content = file_get_contents($config_path);
-
-        // Reliably find the mode setting
-        // Remove all whitespace (spaces, tabs, newlines), single quotes and double quotes
-        $normalized_content = preg_replace('/\s+/', '', $config_content);
-        $normalized_content = str_replace(array("'", '"'), '', $normalized_content);
-
-        // Check for the supported modes and return
-        if (strpos($normalized_content, 'mode:opt-out') !== false) {
-            return 'opt-out';
+        // A missing banner must never grant implicit consent to included visitors.
+        if (!$this->assets->has_required_assets()) {
+            return 'optin';
         }
-
-        if (strpos($normalized_content, 'mode:opt-in') !== false) {
-            return 'opt-in';
-        }
-
-        return 'opt-in'; // Default
+        return $this->configured_mode() === 'opt-out' ? 'optout' : 'optin';
     }
 
     /**

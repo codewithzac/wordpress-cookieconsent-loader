@@ -54,19 +54,49 @@ class CCLOAD_GitHub_Updater {
         return is_string($tag) && preg_match('/^v?(?:[3-9]|[1-9][0-9]+)\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?$/D', $tag);
     }
 
+    // One GitHub directory response pins both files to the same release snapshot.
+    private function get_dist_blobs($version) {
+        $url = $this->repo_url . '/contents/dist?ref=' . rawurlencode($version);
+        $response = wp_safe_remote_get($url, [
+            'timeout' => 15, 'redirection' => 0, 'limit_response_size' => 524288,
+            'headers' => ['Accept' => 'application/vnd.github+json'],
+        ]);
+        if (wp_remote_retrieve_response_code($response) !== 200) {
+            return [];
+        }
+        $entries = json_decode(wp_remote_retrieve_body($response), true);
+        $blobs = [];
+        foreach ((array) $entries as $entry) {
+            if (($entry['type'] ?? '') === 'file' && is_string($entry['name'] ?? null)
+                && is_string($entry['sha'] ?? null) && preg_match('/^[a-f0-9]{40}$/D', $entry['sha'])) {
+                $blobs[$entry['name']] = $entry['sha'];
+            }
+        }
+        return $blobs;
+    }
+
     public function download_files($version) {
         if (!self::valid_tag($version) || !in_array($version, array_column($this->get_all_releases(), 'tag_name'), true)) {
             return new WP_Error('release', 'Select an available CookieConsent release.');
         }
 
+        $blobs = $this->get_dist_blobs($version);
+        if (!isset($blobs['cookieconsent.umd.js'], $blobs['cookieconsent.css'])) {
+            return new WP_Error('metadata', 'GitHub could not confirm both release files. Retry later. No files were changed.');
+        }
         $base = 'https://cdn.jsdelivr.net/gh/orestbida/cookieconsent@' . $version . '/dist/';
         $files = [];
         foreach (['cookieconsent.umd.js' => 'CookieConsent', 'cookieconsent.css' => '{'] as $name => $marker) {
-            $response = wp_safe_remote_get($base . $name, ['timeout' => 20, 'limit_response_size' => 2097152]);
+            $response = wp_safe_remote_get($base . $name, ['timeout' => 20, 'redirection' => 0, 'limit_response_size' => 2097152]);
             $body = wp_remote_retrieve_body($response);
             if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200 ||
                 strlen($body) >= 2097152 || strpos($body, $marker) === false || substr(ltrim($body), 0, 1) === '<') {
                 return new WP_Error('download', "Could not download valid $name. No files were changed.");
+            }
+            // Git hashes the blob header and the unmodified file bytes together.
+            $actual = sha1('blob ' . strlen($body) . "\0" . $body);
+            if (!hash_equals($blobs[$name], $actual)) {
+                return new WP_Error('integrity', "Verification of $name against GitHub failed. No files were changed.");
             }
             $files[] = $body;
         }

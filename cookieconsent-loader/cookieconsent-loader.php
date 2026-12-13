@@ -10,6 +10,19 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit; // Exit if accessed directly
 }
 
+// Generated assets are shared across a network until per-site storage is available.
+if (is_multisite()) {
+    register_activation_hook(__FILE__, function () {
+        wp_die('CookieConsent Loader requires a single-site WordPress installation.', '', ['back_link' => true]);
+    });
+    $notice = function () {
+        echo '<div class="notice notice-error"><p>CookieConsent Loader is disabled on Multisite. Deactivate the plugin.</p></div>';
+    };
+    add_action('admin_notices', $notice);
+    add_action('network_admin_notices', $notice);
+    return;
+}
+
 // Define constants
 define( 'CCLOAD_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CCLOAD_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -38,8 +51,8 @@ add_action( 'plugins_loaded', function() {
     $admin_page->init();
 
     $wp_consent_api = new CCLOAD_WP_Consent_API();
-    $wp_consent_api->init();
-});
+    $wp_consent_api->init($assets);
+}, 20);
 
 // Show an admin notice if JS and CSS haven't been downloaded yet.
 add_action( 'admin_notices', function() {
@@ -78,6 +91,7 @@ function ccload_uninstall() {
     // Remove transients
     delete_transient('ccload_github_releases');
 
+    delete_option('ccload_consent_mode');
     delete_option('ccload_display_for_roles');
     delete_option('ccload_wp_consent_api_mapping');
 

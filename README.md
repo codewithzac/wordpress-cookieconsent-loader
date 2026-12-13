@@ -46,3 +46,15 @@ To integrate the consent banner with these services, the boilerplate configurati
 If you are using Google Tag Manager to load analytics and marketing pixels, there are two `dataLayer.push()` commands in these callback functions that will help with integrating consent signals in your GTM container.
 
 If you are using the WP Consent API to send consent signals to WP Consent API-aware Wordpress plugins (among others: Google Site Kit, WooCommerce, WP Statistics), there are two `updateWPConsent()` commands that will help with integrating consent signals in Wordpress. Note that this integration does *not* enable bi-directional sync of consent signals; the plugin assumes it is the only thing setting consent. 
+
+## Permissions and consent behaviour in 0.3.2
+
+This build supports single-site WordPress only. Multisite activation is blocked and existing network installations remain inactive because the generated files are shared.
+
+Settings require `manage_options`. Downloading a release also requires `update_plugins` and permission to modify files. CSS editing requires `edit_plugins`. JavaScript and consent mode editing additionally require `unfiltered_html`. WordPress file editing restrictions apply.
+
+On each requested install the loader checks the Git blob IDs for both CDN files against GitHub's distribution directory for the selected tag. If either source is unavailable or the files differ, installation stops. This verifies agreement between sources and still relies on the upstream repository and GitHub. Previously downloaded files are not retroactively verified. Select the release again to verify and reinstall it.
+
+**Upgrading with WP Consent API active** — Check the Consent mode selector above the JavaScript editor. It defaults to opt-in, even if your previous JavaScript specified opt-out. Select the intended mode and click **Save Files**. The loader applies that mode to the WP Consent API and overrides the mode passed to CookieConsent.run before the configuration script runs. Without WP Consent API, your JavaScript controls the mode. Keep the JS setting consistent in case you later deactivate the integration.
+
+Visitors excluded by display settings keep the site's existing consent handling. For included visitors with missing, unreadable or very short required files the loader skips the banner and requests opt-in from WP Consent API. This does not revoke prior choices or detect browser-side script errors. Exclude these scripts from optimisations that change execution order, and clear page caches after changing settings.
