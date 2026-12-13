@@ -133,3 +133,7 @@ Open **Diagnostics → JavaScript optimisation** and expand a detected plugin to
 The Diagnostics preview checks browser globals independently of PHP activation. If a script is missing, check browser errors, optimisation settings and cached pages. The preview reports the effective WordPress mode, including any JavaScript override.
 
 Integrations lists saved GPC actions without a matching WP destination. This is informational. Leave unchanged skips a category during GPC sync and does not clear a previous cookie.
+
+## GTM readiness notification
+
+The bundled example sets `window.cookieConsentReady` and pushes `cookieconsent_ready` when CookieConsent finishes its run. This is independent of WP Consent API synchronisation. Existing saved configurations are unchanged. For the updated GTM template, replace the final run call in each active profile with the final block from [the example](cookieconsent-loader/assets/cookieconsent.config.dist.js). Run CookieConsent only once per page.

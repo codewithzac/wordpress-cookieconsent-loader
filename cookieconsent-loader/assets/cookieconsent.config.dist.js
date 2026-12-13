@@ -120,4 +120,9 @@ function updateWPConsent(detail) {
 // document.body.classList.add('cc--custom');
 
 // Load CookieConsent
-CookieConsent.run(ccConfig);
+CookieConsent.run(ccConfig).then(function (result) {
+  if (result === false) return;
+  window.cookieConsentReady = true;
+  window.dataLayer = window.dataLayer || [];
+  window.dataLayer.push({ event: 'cookieconsent_ready' });
+});

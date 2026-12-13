@@ -43,6 +43,8 @@ async function visit({failure = '', signal = true, profile = true, supported = t
         .replace('respectGpc: false', 'respectGpc: ' + profile)
         .replace('CookieConsent.run(ccConfig)', 'window.done = CookieConsent.run(ccConfig)'));
     await w.done;
+    assert.equal(w.cookieConsentReady, true);
+    assert.equal(w.dataLayer.filter(item => item.event === "cookieconsent_ready").length, 1);
     await new Promise(resolve => setTimeout(resolve, 10));
     if (delayed) {
         assert.equal(events.length, 0);
