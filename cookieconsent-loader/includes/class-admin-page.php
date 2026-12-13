@@ -299,12 +299,22 @@ class CCLOAD_Admin_Page {
                 </table>
                 <?php submit_button('Save WP Consent API Mapping', 'primary', 'ccload-save-mapping', true, ['disabled' => 'disabled']); ?>
             </form>
+            <?php if ($can_js) { CCLOAD_Region_Editor::render(); } ?>
         </div>
         <?php
     }
 
     public function handle_form_submission() {
         if (!current_user_can('manage_options')) {
+            return;
+        }
+        if (isset($_POST['ccload_regions_nonce'])) {
+            check_admin_referer('ccload_save_regions', 'ccload_regions_nonce');
+            if (!$this->can_edit_js()) {
+                wp_die('You cannot edit regional configurations.', '', ['response' => 403]);
+            }
+            $error = CCLOAD_Region_Editor::save(wp_unslash($_POST));
+            $this->notice($error ?: 'Regional settings saved.', !$error);
             return;
         }
         if (isset($_POST['ccload_update_nonce'])) {

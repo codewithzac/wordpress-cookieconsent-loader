@@ -25,8 +25,13 @@ class CCLOAD_Assets {
         $version = get_option('ccload_cookieconsent_version', false);
         wp_enqueue_style('ccload-cookieconsent-css', CCLOAD_ASSETS_URL . 'cookieconsent.css', [], $version);
         wp_enqueue_script('ccload-cookieconsent-js', CCLOAD_ASSETS_URL . 'cookieconsent.umd.js', [], $version, true);
-        wp_enqueue_script('ccload-cookieconsent-config', CCLOAD_ASSETS_URL . 'cookieconsent.config.js',
-            ['ccload-cookieconsent-js'], filemtime(CCLOAD_ASSETS_DIR . 'cookieconsent.config.js'), true);
+        $regions = CCLOAD_Regions::settings();
+        if ($regions['source'] !== 'off' && $regions['profiles']) {
+            CCLOAD_Regions::enqueue($regions);
+        } else {
+            wp_enqueue_script('ccload-cookieconsent-config', CCLOAD_ASSETS_URL . 'cookieconsent.config.js',
+                ['ccload-cookieconsent-js'], filemtime(CCLOAD_ASSETS_DIR . 'cookieconsent.config.js'), true);
+        }
 
         $custom = CCLOAD_ASSETS_DIR . 'cookieconsent.custom.css';
         if (is_file($custom) && filesize($custom) > 0) {

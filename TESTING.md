@@ -17,3 +17,11 @@ Use a staging site. Back up the configuration JS and custom CSS before replacing
 - Install a release, then simulate missing GitHub metadata and changed CDN bytes separately. Check that each failure preserves both installed files and the recorded version.
 - With WP Consent API enabled, check the initial opt-in mode. Try each selector setting with a conflicting JS mode and confirm CookieConsent.getConfig('mode') and wp_get_consent_type() agree. Repeat without WP Consent API and confirm JS controls the mode.
 - Check an excluded visitor retains the prior consent provider's result. For an included visitor, remove a required file on staging and confirm no banner scripts load and WP Consent API returns optin. Restore the file afterwards.
+
+## Regional branch
+
+1. Start with selection disabled and verify that the original default script loads with no selector request.
+2. Create US and US-CA profiles using different banner titles. Use the staging filter in REGIONS.md. Confirm California wins, then remove the region to test US and change the country to AU to test default.
+3. Repeat with both proxy presets, existing cookies and a delayed nested JavaScript object. Inspect the selector POST for no-store and verify only the JavaScript source submits location fields.
+4. Test a blocked selector, missing region script and duplicate codes. Confirm fallback or a save error as appropriate. Use clean browser sessions for new prompts.
+5. Warm the page cache and switch the source values between visitors. Confirm the HTML stays generic and the chosen JS changes. Verify CSS is shared and an existing consent choice is retained.

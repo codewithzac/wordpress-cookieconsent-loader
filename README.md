@@ -1,4 +1,6 @@
 # wordpress-cookieconsent-loader
+
+**Experimental regional build** — [Setup and testing](REGIONS.md). Back up generated files before installation.
 A Wordpress plugin to load CookieConsent by Orest Bida.
 
 ## Introduction

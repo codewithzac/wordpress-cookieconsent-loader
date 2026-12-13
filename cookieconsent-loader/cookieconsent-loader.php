@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CookieConsent Loader
  * Description: A Wordpress plugin to load <a href="https://cookieconsent.orestbida.com/" target="_blank">CookieConsent by Orest Bida</a>. Syncs the main JS and CSS files from GitHub, and provides editors for the configuration JS and optional custom CSS files. Integrates with the <a href="https://wpconsentapi.org/" target="_blank">WP Consent API</a>.
- * Version: 0.3.2
+ * Version: 0.3.2-regional.1
  * Author: <a href="https://github.com/codewithzac" target="_blank">codewithzac</a>
  */
 
@@ -41,6 +41,10 @@ require_once CCLOAD_PLUGIN_DIR . 'includes/class-assets.php';
 require_once CCLOAD_PLUGIN_DIR . 'includes/class-file-editor.php';
 require_once CCLOAD_PLUGIN_DIR . 'includes/class-wp-consent-api.php';
 require_once CCLOAD_PLUGIN_DIR . 'includes/class-admin-page.php';
+
+require_once CCLOAD_PLUGIN_DIR . 'includes/class-regions.php';
+require_once CCLOAD_PLUGIN_DIR . 'includes/class-region-editor.php';
+add_action('rest_api_init', ['CCLOAD_Regions', 'register']);
 
 // Initialize classes
 add_action( 'plugins_loaded', function() {
@@ -84,6 +88,12 @@ function ccload_add_action_links ( $links ) {
 register_uninstall_hook( __FILE__, 'ccload_uninstall' );
 
 function ccload_uninstall() {
+    foreach (CCLOAD_Regions::settings()['profiles'] as $profile) {
+        if (preg_match('/^[a-f0-9]{64}$/D', $profile['id'])) {
+            wp_delete_file(CCLOAD_Regions::path($profile['id']));
+        }
+    }
+    delete_option(CCLOAD_Regions::OPTION);
     // Remove stored options
     delete_option('ccload_cookieconsent_version');
     delete_option('ccload_cookieconsent_last_updated');
