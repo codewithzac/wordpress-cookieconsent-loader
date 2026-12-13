@@ -2,13 +2,20 @@
 
 Load [CookieConsent by Orest Bida](https://cookieconsent.orestbida.com/) with a default configuration, optional regional profiles and optional WP Consent API synchronisation.
 
-## 0.5.0-rc.7 · release candidate
+**Version 0.5.0** · [Changelog](CHANGELOG.md) · [Regional configuration](REGIONS.md) · [Testing](TESTING.md)
 
-Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from an earlier 0.4.0 build? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
+> [!WARNING]
+> **Upgrading from 0.3.x?** Capture your configuration **before** replacing the plugin. Follow the [migration steps](#upgrading-from-03x-including-the-regional-preview) below. WordPress can delete the old configuration files during an update.
+
+[Download cookieconsent-loader.zip](https://github.com/codewithzac/wordpress-cookieconsent-loader/raw/refs/heads/main/cookieconsent-loader.zip)
+
+Use the installation ZIP above. GitHub’s automatic source archives contain the entire development repository. The loader requires a single-site WordPress installation with writable, web-accessible uploads. CookieConsent is downloaded separately during setup.
+
+**Upgrading from a 0.4.0 build or a 0.5.0 release candidate?** Export JSON first, replace the loader ZIP directly and clear your caches. Skip the migration helper. Check each profile’s JavaScript mode and your initial PHP fallback.
 
 ### New installation
 
-1. Download [cookieconsent-loader.zip](cookieconsent-loader.zip) using GitHub’s download button. In WordPress go to **Plugins → Add New Plugin → Upload Plugin**, select the ZIP, install and activate it.
+1. Download the installation ZIP above. In WordPress go to **Plugins → Add New Plugin → Upload Plugin**, select the ZIP, install and activate it.
 2. Open **Settings → CookieConsent → General**. Choose a CookieConsent version and click **Install selected release**. The ZIP excludes the upstream JS and CSS. WordPress downloads the selected files from jsDelivr and serves verified copies locally.
 3. Open **Default configuration**. Review the [configuration options](https://cookieconsent.orestbida.com/reference/configuration-reference.html), customise the template and save it at least once. To reset it, copy the [bundled template](cookieconsent-loader/assets/cookieconsent.config.dist.js) into the editor. Custom CSS under **Appearance** is optional.
 4. Check the audience under **General**. All visitors are included by default. On staging, test the default and regional profiles, clear caches and confirm the results in a fresh logged-out session.
@@ -17,7 +24,7 @@ The template sends first consent and later changes to the GTM data layer and upd
 
 ### Settings → CookieConsent
 
-| Tab | What to test |
+| Tab | What you can do |
 | --- | --- |
 | General | Install a verified release and choose the audience. |
 | Default configuration | Edit the fallback configuration, including its CookieConsent mode. |
@@ -32,7 +39,7 @@ The editor uses WordPress’s native code editor. Turn off syntax highlighting i
 
 ### Upgrading from 0.3.x (including the regional preview)
 
-1. Back up your site. Keep the old loader installed. Install and activate [ccload-migration.zip](ccload-migration.zip) alongside it.
+1. Back up your site. Keep the old loader installed. Install and activate [ccload-migration.zip](https://github.com/codewithzac/wordpress-cookieconsent-loader/raw/refs/heads/main/ccload-migration.zip) alongside it.
 2. Open **Tools → CookieConsent backup**. Click **Capture before upgrading** and verify the profile count. If it fails, stop before replacing the loader. This helper expects the standard cookieconsent-loader plugin directory and stores the pending snapshot in this site's database.
 3. Upload [cookieconsent-loader.zip](cookieconsent-loader.zip) and replace the current version. Do not delete or uninstall the loader. WordPress can remove old files before the new plugin runs. Without a capture, only legacy files still present on disk can be migrated.
 4. Open **Settings → CookieConsent**, check the restored configuration, reinstall the selected library release and clear page caches. A successful migration consumes the pending snapshot. Deactivate and remove the helper, then export a JSON backup.
@@ -53,9 +60,9 @@ Settings require `manage_options`. Downloading a release also requires `update_p
 
 On each requested install the loader checks the Git blob IDs for both CDN files against GitHub's distribution directory for the selected tag. If GitHub is unavailable or rate-limits verification, the loader stops before replacing either file, even if jsDelivr is available. Retry later. Existing local files continue to work. A mismatch also stops installation. This verifies agreement between sources and still relies on the upstream repository and GitHub. Before reporting success the installer checks both files on disk and confirms the stored version, timestamp and SHA-256 hashes. If a write fails it attempts to restore both files and the previous metadata. If rollback is incomplete, reinstall the intended release and clear caches before using it.
 
-**Backup & recovery → Verify and rebuild assets** also checks the installed library against its saved hashes without contacting GitHub. A mismatch requires a manual reinstall. For installations predating rc.4, reselect the release once to establish verified hashes. There is no periodic integrity scan.
+**Backup & recovery → Verify and rebuild assets** also checks the installed library against its saved hashes without contacting GitHub. A mismatch requires a manual reinstall. If no hashes are available, reselect the release once to establish verified hashes. There is no periodic integrity scan.
 
-**Upgrading with WP Consent API active** — Review the JavaScript in every profile and the default configuration when upgrading from rc.4 or earlier. The old global override is ignored, including on backup restore. An existing script specifying `opt-out` now takes effect even if the old selector was set to opt-in. Saved scripts are left intact. Keep a pre-upgrade backup for rollback and clear all page and script caches.
+**Upgrading with WP Consent API active** — Review the JavaScript in every profile and the default configuration when upgrading from a build with a global mode selector. The old global override is ignored, including on backup restore. An existing script specifying `opt-out` now takes effect even if the old selector was set to opt-in. Saved scripts are left intact. Keep a pre-upgrade backup for rollback and clear all page and script caches.
 
 **Integrations → Initial PHP fallback** controls the server-side WP Consent API mode and the initial browser fallback. The default is Opt-in. Selecting Opt-out can allow processing before the browser resolves a region or applies GPC. If required files are missing, the loader requests opt-in. Older backups without this setting restore Opt-in. The old global override is ignored.
 

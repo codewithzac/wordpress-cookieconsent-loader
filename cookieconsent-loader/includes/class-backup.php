@@ -42,7 +42,7 @@ final class CCLOAD_Backup {
             <?php wp_nonce_field('ccload_backup'); ?>
             <button type="submit" name="operation" value="export" class="button">Export JSON</button>
             <?php if (!get_option(CCLOAD_GitHub_Updater::MANIFEST)) : ?>
-                <p>Library verification requires a release installed with Loader 0.5.0-rc.4 or later. Reselect your release under General to record verified hashes.</p>
+                <p>No library hashes are available. Install or reselect a release under General to record verified hashes.</p>
             <?php endif; ?>
             <button type="submit" name="operation" value="repair" class="button">Verify and rebuild assets</button>
             <details>

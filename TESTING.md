@@ -1,8 +1,8 @@
-# CookieConsent Loader 0.5.0-rc.7 review
+# CookieConsent Loader 0.5.0 review
 
 Build both packages with `python3 build.py`. With the npm package `@wp-playground/cli` installed and wp-playground-cli on PATH, run `python3 tests/run-storage.py`. The tests use disposable sites. Follow the README migration instructions for any existing site.
 
-1. Upload the branch's cookieconsent-loader.zip through WordPress. Check that the plugin version is 0.5.0-rc.7 and the missing library notice appears on a clean install.
+1. Upload the branch's cookieconsent-loader.zip through WordPress. Check that the plugin version is 0.5.0 and the missing library notice appears on a clean install.
 2. Select a CookieConsent release and install it. Save the default configuration and confirm the banner appears in a fresh private window. Verify the library URLs use the selected version and the configuration URL contains a content hash.
 3. Enable WP Consent API. Limit display to administrators, map analytics to statistics and save the mapping. Reload and check the display restriction. Change the restriction and confirm the mapping survives. Check both a logged-in administrator and a logged-out visitor with page caching disabled.
 4. On Integrations, map two categories to the same destination and save. Verify both persist. Turn off syntax highlighting in your user profile. Verify plain text editing and manual category entry work. Turn highlighting back on.
@@ -19,7 +19,7 @@ Build both packages with `python3 build.py`. With the npm package `@wp-playgroun
 - Restore an older backup with an override that conflicts with its script. Check that the script wins and the new export omits the old global override.
 - Check an excluded visitor retains the prior consent provider's result. For an included visitor, remove a required library file on staging and confirm no banner scripts load and WP Consent API returns optin. Restore the file afterwards.
 
-## Regional branch
+## Regional profiles
 
 1. Start with selection disabled and verify that the original default script loads with no selector request.
 2. Create US and US-CA profiles using different banner titles. Use the staging filter in REGIONS.md. Confirm California wins, then remove the region to test US and change the country to AU to test default.
@@ -28,7 +28,7 @@ Build both packages with `python3 build.py`. With the npm package `@wp-playgroun
 5. Warm the page cache and switch the source values between visitors. Confirm the HTML stays generic and the chosen JS changes. Verify CSS is shared and an existing consent choice is retained.
 
 
-## Release candidate acceptance
+## Installation and migration
 
 - Upgrade an alpha installation after exporting JSON. Confirm existing profiles remain editable, including ones without names in the older format.
 - Create a named profile from the default and duplicate it. Give the copy a new code. Check the original is unaffected. Disable the copy, then confirm deletion is required.
@@ -47,28 +47,28 @@ Run `node tests/locations.cjs` to check JavaScript field selection. The storage 
 
 For the JavaScript integration test install jsdom separately and run `node tests/gpc.cjs /path/to/cookieconsent.umd.js /path/to/wp-consent-api.js` with each supported library version under test. Neither external script is distributed here.
 
-## Release candidate 2
+## Layout and integration warnings
 
 - With Autoptimize active and manual consent exclusions removed on staging, test aggregation and deferred JavaScript separately. Purge both caches between tests. Verify a logged-out page still exposes the WP functions, loader settings and regional configuration.
 - In the administrator preview, block the WP Consent API script in browser developer tools and reload. Check the missing functions are listed. Unblock and verify the effective WP mode.
 - Map analytics to Statistics, functionality to Functional and two categories to Marketing. Save with GPC enabled and all five actions set to Deny. The warning should list only Statistics (Anonymous) and Preferences. Set Preferences to Leave unchanged and save. Only Statistics (Anonymous) should remain.
 - Use long location lists and check Enabled and Disabled stay on one line at desktop and mobile widths.
 
-## Release candidate 3
+## Optimisation plugins
 
 1. Activate one optimiser at a time on staging. Check Diagnostics with no optimiser and again with each plugin active. Expand the detected plugin and compare the registered hooks with the enabled features.
 2. Test Autoptimize aggregation and deferral, LiteSpeed Guest Mode and JS delay, WP Rocket combination and delay separately, Perfmatters defer and delay, and SiteGround combination and async loading. Preserve an unrelated manual exclusion. Check that unrelated scripts can still be optimised.
 3. Clear optimiser and page caches. Test the logged-out page before interacting, including a second cached visit. Verify the default and regional profiles, WP Consent API functions, GPC and a prior explicit choice. Compare with the administrator preview.
 4. Confirm the optimiser settings and CSS are unchanged. Deactivate the optimiser and confirm the corresponding Diagnostics entry disappears.
 
-## Release candidate 4
+## Library integrity and rollback
 
 The storage suite mocks GitHub and CDN responses and blocks individual database writes. It checks first-install cleanup, reinstalling the same release, rollback of both files and metadata, changed CSS detection and a successful retry.
 
 On staging, use **Verify and rebuild assets** before reinstalling an older installation. Confirm it explains the missing hashes. Reinstall the selected library once and repeat verification. No library download should occur during verification.
 
 
-## rc.7 consent regression checks
+## Consent regression checks
 
 Run `node tests/diagnostics.cjs`, `node tests/locations.cjs` and the jsdom integration test above. Repeat with CookieConsent 3.2.0 and 3.3.1. The integration test checks both PHP fallbacks, both profile modes and three prior cookie states for Leave unchanged. It also checks an explicit choice after GPC.
 
