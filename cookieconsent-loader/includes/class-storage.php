@@ -7,7 +7,7 @@ final class CCLOAD_Storage {
 
     public static function defaults() {
         return [
-            'schema' => 1, 'js' => '', 'css' => '',
+            'schema' => 1, 'php_fallback' => 'optin', 'js' => '', 'css' => '',
             'gpc' => ['enabled' => false, 'categories' => array_fill_keys(['functional', 'preferences', 'statistics-anonymous', 'statistics', 'marketing'], 'deny')],
             'regions' => ['source' => 'off', 'object' => '', 'country' => '', 'region' => '', 'profiles' => []],
         ];

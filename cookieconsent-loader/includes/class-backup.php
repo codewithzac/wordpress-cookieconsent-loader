@@ -73,7 +73,8 @@ final class CCLOAD_Backup {
         $display = $data['display'] ?? null;
         $mapping = $data['mapping'] ?? null;
         $version = $data['library'] ?? null;
-        if (!is_array($state) || (array_key_exists('gpc', $state) && !CCLOAD_WP_Consent_API::valid_gpc($state['gpc'])) || ($state['schema'] ?? null) !== 1 ||
+        if (!is_array($state) ||
+            (array_key_exists('php_fallback', $state) && !in_array($state['php_fallback'], ['optin', 'optout'], true)) || (array_key_exists('gpc', $state) && !CCLOAD_WP_Consent_API::valid_gpc($state['gpc'])) || ($state['schema'] ?? null) !== 1 ||
             !is_string($state['js'] ?? null) || !is_string($state['css'] ?? null) ||
             !is_array($state['regions']['profiles'] ?? null) ||
             !in_array($display['mode'] ?? null, ['all', 'roles'], true) || !is_array($display['roles'] ?? null) ||
@@ -104,6 +105,7 @@ final class CCLOAD_Backup {
         }
         return CCLOAD_Storage::save([
             'js' => $state['js'], 'css' => $state['css'], 'regions' => $validated,
+            'php_fallback' => $state['php_fallback'] ?? 'optin',
             'gpc' => $state['gpc'] ?? CCLOAD_Storage::defaults()['gpc'],
         ], [
             'ccload_display_for_roles' => ['mode' => $display['mode'], 'roles' => array_values($display['roles'])],

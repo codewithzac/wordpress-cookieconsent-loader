@@ -1,7 +1,7 @@
 # wordpress-cookieconsent-loader
 A Wordpress plugin to load CookieConsent by Orest Bida.
 
-## 0.5.0-rc.5 · release candidate
+## 0.5.0-rc.6 · release candidate
 
 Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from an earlier 0.4.0 build? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
 
@@ -33,7 +33,7 @@ New installations need only the loader ZIP. The database holds a versioned, non-
 
 Missing generated files are recreated on subsequent loads. Use **Verify and rebuild assets** to repair corrupt generated files. Reinstall missing library files manually using the version selector. **Generated files are public.** Never put credentials, private API keys or secrets in JavaScript or CSS. Old files remain accessible to cached pages for at least seven days, until scheduled cleanup runs. Disabling a profile does not delete its files. Clear HTML caches after changes. Deactivation preserves data. Uninstall removes plugin-owned settings and assets.
 
-**Export JSON** includes display settings, mapping, GPC settings, profiles, CSS and the preferred library version. Only restore backups from trusted sources. Imports replace configuration and can publish executable JS. Restoring never downloads the library or changes its installed version. Select the desired release separately. The configuration snapshot is limited to 4 MiB in JSON form, with an 8 MiB file upload ceiling subject to host limits.
+**Export JSON** includes display settings, mapping, GPC settings, PHP fallback, profiles, CSS and the preferred library version. Only restore backups from trusted sources. Imports replace configuration and can publish executable JS. Restoring never downloads the library or changes its installed version. Select the desired release separately. The configuration snapshot is limited to 4 MiB in JSON form, with an 8 MiB file upload ceiling subject to host limits.
 
 ## Introduction
 This plugin is designed to make it very easy to integrate [CookieConsent by Orest Bida](https://cookieconsent.orestbida.com/) into a Wordpress website.
@@ -90,7 +90,9 @@ On each requested install the loader checks the Git blob IDs for both CDN files 
 
 **Upgrading with WP Consent API active** — Review the JavaScript in every profile and the default configuration before deploying rc.5. The old global override is ignored, including on backup restore. An existing script specifying `opt-out` now takes effect even if the old selector was set to opt-in. Saved scripts are left intact. Keep a pre-upgrade backup for rollback and clear all page and script caches.
 
-For included visitors PHP uses `optin` while the browser resolves the configuration. With the required assets present, the loader asks compatible integrations to wait. After CookieConsent initialises, the loader reads `CookieConsent.getConfig('mode')`, applies any eligible GPC updates, sets `window.wp_consent_type` to `optin` or `optout` and dispatches `wp_consent_type_defined` on the document. Server-side processing cannot be changed retroactively. Previously stored category decisions can still apply.
+**Integrations → Initial PHP fallback** controls the server-side WP Consent API mode and the initial browser fallback. The default is Opt-in. Selecting Opt-out can allow processing before the browser resolves a region or applies GPC. If required files are missing, the loader requests opt-in. Older backups without this setting restore Opt-in. The old global override is ignored.
+
+The loaded CookieConsent configuration always determines the final browser mode. With the required assets present, the loader asks compatible integrations to wait. After CookieConsent initialises, the loader reads `CookieConsent.getConfig('mode')`, applies any eligible GPC updates, sets `window.wp_consent_type` to `optin` or `optout` and dispatches `wp_consent_type_defined` on the document. Server-side processing cannot be changed retroactively. Previously stored category decisions can still apply.
 
 ### Mapping categories and revisiting consent
 

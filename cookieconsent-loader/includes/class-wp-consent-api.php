@@ -89,7 +89,12 @@ class CCLOAD_WP_Consent_API {
 
     public function set_consent_type($consent_type) {
         // PHP cannot know which script the browser will ultimately initialise.
-        return $this->assets->should_load_for_current_user() ? 'optin' : $consent_type;
+        if (!$this->assets->should_load_for_current_user()) {
+            return $consent_type;
+        }
+        // Keep the conservative default if WordPress cannot load the banner.
+        return CCLOAD_Storage::read()['php_fallback'] === 'optout' && $this->assets->has_required_assets()
+            ? 'optout' : 'optin';
     }
 
     /**

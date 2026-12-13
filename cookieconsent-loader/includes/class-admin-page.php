@@ -293,7 +293,19 @@ class CCLOAD_Admin_Page {
         $api = new CCLOAD_WP_Consent_API();
         ?>
         <h2>WP Consent API</h2>
-        <p><?php echo $api->is_wp_consent_api_active() ? 'Active. WP Consent API starts in opt-in and follows the loaded CookieConsent configuration in the browser.' : 'Inactive. Mappings can be prepared now and will apply when WP Consent API is active.'; ?></p>
+        <p><?php echo $api->is_wp_consent_api_active() ? 'Active. The browser follows the loaded CookieConsent configuration.' : 'Inactive. Mappings can be prepared now and will apply when WP Consent API is active.'; ?></p>
+        <form method="post">
+            <?php wp_nonce_field('ccload_fallback', 'ccload_fallback_nonce'); ?>
+            <label for="ccload-fallback"><strong>Initial PHP fallback</strong></label>
+            <select id="ccload-fallback" name="php_fallback" aria-describedby="ccload-fallback-help">
+                <option value="optin" <?php selected($state['php_fallback'], 'optin'); ?>>Opt-in (default)</option>
+                <option value="optout" <?php selected($state['php_fallback'], 'optout'); ?>>Opt-out</option>
+            </select>
+            <p class="description" id="ccload-fallback-help">WordPress uses this mode on the server and until CookieConsent sets the browser mode.
+            Opt-out can allow tracking before a regional profile or GPC signal is processed. If required files are missing, WordPress uses opt-in.</p>
+            <?php submit_button('Save fallback'); ?>
+        </form>
+        <h3>Category mappings</h3>
         <p>Mappings are shared across profiles. Multiple categories can use the same destination. With the supplied callbacks the last mapped choice wins, so test mixed choices.</p>
         <p class="description">Use consistent category names in all configurations. Remove obsolete mappings by choosing “Do not map”.</p>
         <?php foreach (array_merge([self::template_js($state)], array_column($state['regions']['profiles'], 'js')) as $code) : ?>
@@ -314,6 +326,14 @@ class CCLOAD_Admin_Page {
 
     public function handle_form_submission() {
         if (!current_user_can('manage_options')) {
+            return;
+        }
+        if (isset($_POST['ccload_fallback_nonce'])) {
+            check_admin_referer('ccload_fallback', 'ccload_fallback_nonce');
+            $fallback = $_POST['php_fallback'] ?? '';
+            $error = in_array($fallback, ['optin', 'optout'], true)
+                ? CCLOAD_Storage::save(['php_fallback' => $fallback]) : 'Invalid PHP fallback.';
+            $this->notice($error ?: 'Initial PHP fallback saved. Clear any page caches.', !$error);
             return;
         }
         if (isset($_POST['ccload_gpc_nonce'])) {

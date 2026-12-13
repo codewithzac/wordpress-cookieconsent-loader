@@ -5,7 +5,7 @@ const read = path => require('fs').readFileSync(path, 'utf8');
 const cc = read(process.argv[2]);
 const wp = read(process.argv[3]);
 const assets = __dirname + '/../cookieconsent-loader/assets/';
-async function visit({signal = true, profile = true, supported = true, enabled = true, preview = false, cookie = '', active = true, mode = 'opt-out'} = {}) {
+async function visit({signal = true, profile = true, supported = true, enabled = true, preview = false, cookie = '', active = true, fallback = 'optin', mode = 'opt-out'} = {}) {
     const {window: w} = new JSDOM('<div id="ccload-result"></div>', {runScripts:'dangerously', url:'https://test.example.org/'});
     const script = source => {
         const el = w.document.createElement('script');
@@ -14,7 +14,7 @@ async function visit({signal = true, profile = true, supported = true, enabled =
     };
     if (cookie) w.document.cookie = cookie;
     Object.defineProperty(w.navigator, 'globalPrivacyControl', {value: signal});
-    w.consent_api = {consent_type:'optin', waitfor_consent_hook:true, cookie_prefix:'wp', cookie_expiration:30};
+    w.consent_api = {consent_type:fallback, waitfor_consent_hook:true, cookie_prefix:'wp', cookie_expiration:30};
     script(cc);
     if (active) script(wp);
     const events = [];
@@ -32,7 +32,7 @@ async function visit({signal = true, profile = true, supported = true, enabled =
     assert.equal(w.CookieConsent.getConfig('mode'), mode);
     assert.equal(events.length, active ? 1 : 0);
     if (active) {
-        assert.equal(w.wp_fallback_consent_type, 'optin');
+        assert.equal(w.wp_fallback_consent_type, fallback);
         assert.equal(events[0].mode, mode.replace('-', ''));
         if (signal === true && profile && supported && enabled && !cookie && !preview) {
             assert.match(events[0].cookies, /wp_marketing=deny/);
@@ -51,7 +51,7 @@ async function visit({signal = true, profile = true, supported = true, enabled =
     const cookie = w.document.cookie.split('; ').find(x => x.startsWith('cc_cookie='));
     assert.ok(cookie);
     w.close();
-    for (const options of [{mode:'opt-in',signal:false}, {cookie}, {signal:false}, {signal:'true'}, {profile:false}, {supported:false},
+    for (const options of [{mode:'opt-in',signal:false,fallback:'optout'}, {mode:'opt-in',signal:false}, {cookie}, {signal:false}, {signal:'true'}, {profile:false}, {supported:false},
         {enabled:false}, {active:false}, {preview:true, signal:false}]) {
         const page = await visit(options);
         if (options.cookie) assert.ok(page.CookieConsent.validConsent());
