@@ -19,9 +19,10 @@ class CCLOAD_Assets {
         $this->preview = true;
         add_action('wp_footer', static function () {
             ?>
-            <aside style="position:fixed;top:40px;left:1%;max-width:90%;padding:12px;background:white;color:black;z-index:2147483647;font:14px/1.5 sans-serif">
+            <aside style="position:fixed;top:40px;left:1%;max-width:90%;max-height:70vh;overflow:auto;padding:12px;background:white;color:black;z-index:2147483647;font:14px/1.5 sans-serif">
                 <strong>CookieConsent preview · GPC dry run</strong>
                 <a href="<?php echo esc_url(home_url('/')); ?>">End preview</a>
+                <div id="ccload-runtime" role="status" data-active="<?php echo defined('WP_CONSENT_API_VERSION') ? '1' : '0'; ?>">Waiting for browser checks…</div>
                 <div id="ccload-location">Waiting for location and assets…</div>
                 <div id="ccload-result">Waiting for CookieConsent…</div>
             </aside>
@@ -29,7 +30,27 @@ class CCLOAD_Assets {
         }, 1);
     }
 
+    // Autoptimize uses this list for both aggregation and inline script deferral.
+    public static function protect_scripts($excluded) {
+        $excluded = $excluded === false ? [] : (array) $excluded;
+        $paths = [CCLOAD_STATIC_URL, CCLOAD_ASSETS_URL];
+        if (defined('WP_CONSENT_API_URL')) {
+            $paths[] = WP_CONSENT_API_URL;
+        }
+        foreach ($paths as $url) {
+            $path = trim((string) wp_parse_url($url, PHP_URL_PATH), '/');
+            if ($path !== '') {
+                $excluded[] = $path . '/';
+            }
+        }
+        return array_values(array_unique(array_merge($excluded, [
+            'ccloadRegions', 'ccloadConsent', 'ccload_consent_api_mapping', 'var consent_api =',
+        ])));
+    }
+
     public function init() {
+        add_filter('autoptimize_filter_js_dontmove', [self::class, 'protect_scripts']);
+        add_filter('autoptimize_filter_js_consider_minified', [self::class, 'protect_scripts']);
         add_action('template_redirect', [$this, 'preview'], 0);
         add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend_assets'], PHP_INT_MAX - 50);
     }
@@ -46,6 +67,11 @@ class CCLOAD_Assets {
     }
 
     public function enqueue_frontend_assets() {
+        if ($this->preview) {
+            // Keep this independent so it runs even if a consent dependency fails.
+            wp_enqueue_script('ccload-diagnostics', CCLOAD_STATIC_URL . 'diagnostics.js', [],
+                filemtime(CCLOAD_STATIC_DIR . 'diagnostics.js'), true);
+        }
         if (!$this->should_load_for_current_user() || !$this->has_required_assets()) {
             return;
         }

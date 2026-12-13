@@ -137,6 +137,18 @@ $_POST = ['ccload_gpc_nonce' => wp_create_nonce('ccload_gpc'), 'gpc_enabled' => 
 $_REQUEST['ccload_gpc_nonce'] = $_POST['ccload_gpc_nonce'];
 $admin->handle_form_submission();
 check_storage(CCLOAD_Storage::read()['gpc']['enabled'], 'GPC settings save');
+$api = new CCLOAD_WP_Consent_API();
+$gpc = CCLOAD_Storage::read()['gpc'];
+$gpc['categories']['marketing'] = 'unchanged';
+ob_start();
+$api->render_gpc($gpc);
+$notice = ob_get_clean();
+check_storage(strpos($notice, 'Statistics (Anonymous), Functional, Preferences</p>') !== false, 'warn only for written unmapped categories');
+check_storage(strpos($integration_html, 'Unmapped GPC categories') === false, 'no warning with sync off');
+define('WP_CONSENT_API_URL', 'https://example.org/custom/plugins/wp-consent-api/');
+$protected = CCLOAD_Assets::protect_scripts(['existing']);
+check_storage(in_array('existing', $protected, true) && in_array('custom/plugins/wp-consent-api/', $protected, true) &&
+    in_array('ccloadConsent', $protected, true) && CCLOAD_Assets::protect_scripts($protected) === $protected, 'preserve Autoptimize exclusions');
 update_option('ccload_cookieconsent_version', 'v3.1.0');
 unset($_POST['gpc_enabled']);
 $admin->handle_form_submission();

@@ -22,12 +22,25 @@ class CCLOAD_WP_Consent_API {
 
     public function render_gpc($settings) {
         $supported = self::supports_gpc();
+        $unmapped = [];
+        if ($supported && $settings['enabled']) {
+            $mapped = $this->get_category_mapping();
+            foreach ($this->get_wp_consent_api_categories() as $key => $label) {
+                if ($settings['categories'][$key] !== 'unchanged' && !in_array($key, $mapped, true)) {
+                    $unmapped[] = $label;
+                }
+            }
+        }
         ?>
         <h2>Global Privacy Control</h2>
         <p>Requires WP Consent API and CookieConsent 3.2.0 or later. Set
         <a href="https://cookieconsent.orestbida.com/reference/configuration-reference.html#respectgpc"><code>respectGpc: true</code></a>
         in each configuration that should honour GPC. A valid visitor choice takes priority.</p>
         <p>These settings affect WordPress only. WP Consent API cookies can persist after the browser signal disappears. Map categories above so later choices can update them.</p>
+        <?php if ($unmapped) : ?>
+            <div class="notice notice-info inline"><p><strong>Unmapped GPC categories</strong> — <?php echo esc_html(implode(', ', $unmapped)); ?></p>
+            <p>These categories may retain their GPC values after a visitor makes a choice. Add a mapping above if you want that choice to update them.</p></div>
+        <?php endif; ?>
         <?php if (!$supported) : ?><p>Install a compatible CookieConsent version to edit these settings. Saved choices are retained.</p><?php endif; ?>
         <form method="post">
             <?php wp_nonce_field('ccload_gpc', 'ccload_gpc_nonce'); ?>

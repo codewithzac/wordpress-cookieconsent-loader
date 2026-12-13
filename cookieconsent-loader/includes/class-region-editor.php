@@ -98,7 +98,7 @@ class CCLOAD_Region_Editor {
         <?php if ($allowed) : ?>
             <p><a class="button button-primary" href="<?php echo esc_url(add_query_arg('edit', 'new', $url)); ?>">Add profile</a></p>
         <?php endif; ?>
-        <table class="widefat striped"><thead><tr><th>Profile</th><th>Locations</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+        <table class="widefat striped ccload-profiles"><thead><tr><th>Profile</th><th>Locations</th><th>Status</th><th>Actions</th></tr></thead><tbody>
         <?php if (!$profiles) : ?><tr><td colspan="4">No regional profiles yet. New profiles start with a copy of the default configuration.</td></tr><?php endif; ?>
         <?php foreach ($profiles as $uuid => $row) :
             $edit = add_query_arg('edit', $uuid, $url); ?>

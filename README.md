@@ -1,7 +1,7 @@
 # wordpress-cookieconsent-loader
 A Wordpress plugin to load CookieConsent by Orest Bida.
 
-## 0.5.0-rc.1 · release candidate
+## 0.5.0-rc.2 · release candidate
 
 Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from an earlier 0.4.0 build? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
 
@@ -111,3 +111,11 @@ WP Consent API can retain its category cookies after GPC disappears or the visit
 On staging, sign in as an administrator and open **Diagnostics**. Leave both fields blank for a live lookup, or try country `US` and subdivision `California` to test a name-based rule. Entering either field replaces both inputs for one page, even when geolocation is disabled. The preview bypasses role restrictions and uses the saved profiles. The public resolver returns only an asset identifier. Exclude authenticated requests and the resolver from caching.
 
 The preview predicts WordPress GPC updates. It never sends those updates or fabricates a browser signal. The real configuration, existing consent, banner, custom callbacks and site scripts remain active. Use a separate browser profile for clean tests. End preview by following the link or closing the tab.
+
+### Autoptimize and runtime checks
+
+The loader adds script exclusions at runtime for its own assets, generated consent files, WP Consent API and associated inline settings. Existing Autoptimize settings stay intact. After upgrading, clear Autoptimize’s cache and then your full-page cache. Check a logged-out page as well as the administrator preview, since caching rules can differ.
+
+The Diagnostics preview checks browser globals independently of PHP activation. If a script is missing, check browser errors, optimisation settings and cached pages. The preview reports the effective WordPress mode, including any JavaScript override.
+
+Integrations lists saved GPC actions without a matching WP destination. This is informational. Leave unchanged skips a category during GPC sync and does not clear a previous cookie.

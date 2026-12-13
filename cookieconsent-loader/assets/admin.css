@@ -22,3 +22,16 @@
     #ccload .widefat {table-layout: fixed}
     #ccload .widefat td, #ccload .widefat th {padding: 8px 4px}
 }
+#ccload .ccload-profiles {table-layout: fixed}
+#ccload .ccload-profiles th:first-child {width: 18%}
+#ccload .ccload-profiles th:nth-child(3) {width: 7em}
+#ccload .ccload-profiles th:last-child {width: 10em}
+#ccload .ccload-profiles tr > :nth-child(3),
+#ccload .ccload-profiles a {white-space: nowrap}
+@media (max-width: 640px) {
+    #ccload .ccload-profiles thead {position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden}
+    #ccload .ccload-profiles tbody tr {display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 6px}
+    #ccload .ccload-profiles td:nth-child(3) {grid-area: 1 / 2}
+    #ccload .ccload-profiles td:nth-child(2),
+    #ccload .ccload-profiles td:last-child {grid-column: 1 / -1}
+}
