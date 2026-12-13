@@ -1,9 +1,23 @@
 # wordpress-cookieconsent-loader
 A Wordpress plugin to load CookieConsent by Orest Bida.
 
-## 0.4.0-alpha.1 · storage and recovery preview
+## 0.4.0-rc.1 · release candidate
 
-Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). This preview retains the older admin editor.
+Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from 0.4.0-alpha.1? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
+
+### Settings → CookieConsent
+
+| Tab | What to test |
+| --- | --- |
+| General | Install a verified release and choose the audience. |
+| Default configuration | Edit fallback JS and, if WP Consent API is active, select the shared mode. |
+| Regional profiles | Add, edit, duplicate, disable or delete a profile. |
+| Geolocation | Select one of the four location sources. |
+| Appearance | Edit shared CSS without changing JavaScript. |
+| Integrations | Map categories from saved configurations, including many-to-one mappings. |
+| Backup & recovery | Export or restore trusted JSON, or verify generated assets. |
+
+The editor uses WordPress’s native code editor. Turn off syntax highlighting in your user profile for plain text. On the Integrations tab use Add category for names that cannot be detected automatically. Saved mappings remain visible until explicitly unmapped. Save changes before switching tabs.
 
 ### Upgrading from 0.3.x (including the regional preview)
 
@@ -37,13 +51,13 @@ This plugin is designed to make it very easy to integrate [CookieConsent by Ores
 There are three steps to configure the plugin. In Wordpress Admin, go to **Settings** > **CookieConsent**, then..:
 
 ### 1. Download CookieConsent files
-This plugin is distributed *without* the CookieConsent JS and CSS files. Select the version you want to use from the dropdown, and click the **Update to Selected Release** button. This downloads the `cookieconsent.umd.js` and `cookieconsent.css` files for the selected release from jsDelivr using the GitHub release tag you select, and serves them from your webserver.
+This plugin is distributed *without* the CookieConsent JS and CSS files. Select the version you want to use from the dropdown, and click the **Install selected release** button. This downloads the `cookieconsent.umd.js` and `cookieconsent.css` files for the selected release from jsDelivr using the GitHub release tag you select, and serves them from your webserver.
 
 > [!WARNING]
 > This plugin may not play well with optimisation plugins, such as [Autoptimize](https://wordpress.org/plugins/autoptimize/). You may wish to exclude all files beginning with `cookieconsent.` from any optimisations if you run into problems.
 
 ### 2. Choose Display options
-Choose who sees the CookieConsent banner. By default, the banner is displayed to all users. While you are refining what the banner looks like, you may want to limit it to specific (logged in) users. Once ready to publish, you can set this back to all users. After making a selection, click the **Save Display Settings** button.
+Choose who sees the CookieConsent banner. By default, the banner is displayed to all users. While you are refining what the banner looks like, you may want to limit it to specific (logged in) users. Once ready to publish, you can set this back to all users. After making a selection, click the **Save display settings** button.
 
 ### 3. Create Configuration files
 A boilerplate Configuration JS file is included to get you up and running quickly, however this file has to be saved at least once before it will load. There are a huge number of [configuration options](https://cookieconsent.orestbida.com/reference/configuration-reference.html) available; you should try them out to see what works for you!
@@ -63,7 +77,7 @@ If you are using Google Tag Manager to load analytics and marketing pixels, ther
 
 If you are using the WP Consent API to send consent signals to WP Consent API-aware Wordpress plugins (among others: Google Site Kit, WooCommerce, WP Statistics), there are two `updateWPConsent()` commands that will help with integrating consent signals in Wordpress. Note that this integration does *not* enable bi-directional sync of consent signals; the plugin assumes it is the only thing setting consent. 
 
-## Permissions and consent behaviour in 0.3.2
+## Permissions and consent behaviour
 
 This build supports single-site WordPress only. Multisite activation is blocked and existing network installations remain inactive because the generated files are shared.
 
@@ -71,7 +85,7 @@ Settings require `manage_options`. Downloading a release also requires `update_p
 
 On each requested install the loader checks the Git blob IDs for both CDN files against GitHub's distribution directory for the selected tag. If GitHub is unavailable or rate-limits verification, the loader stops before replacing either file, even if jsDelivr is available. Retry later. Existing local files continue to work. A mismatch also stops installation. This verifies agreement between sources and still relies on the upstream repository and GitHub. Previously downloaded files are not retroactively verified. Select the release again to verify and reinstall it.
 
-**Upgrading with WP Consent API active** — Check the Consent mode selector above the JavaScript editor. It defaults to opt-in, even if your previous JavaScript specified opt-out. Select the intended mode and click **Save Files**. The loader applies that mode to the WP Consent API and overrides the mode passed to CookieConsent.run before the configuration script runs. Without WP Consent API, your JavaScript controls the mode. Deactivating WP Consent API immediately returns control to the JavaScript configuration. For example, a site using opt-in in the selector and opt-out in JavaScript will switch to opt-out. Review both settings before activating or deactivating the integration and clear cached pages.
+**Upgrading with WP Consent API active** — Check the Consent mode selector above the JavaScript editor. It defaults to opt-in, even if your previous JavaScript specified opt-out. Select the intended mode and click **Save configuration**. The loader applies that mode to the WP Consent API and overrides the mode passed to CookieConsent.run before the configuration script runs. Without WP Consent API, your JavaScript controls the mode. Deactivating WP Consent API immediately returns control to the JavaScript configuration. For example, a site using opt-in in the selector and opt-out in JavaScript will switch to opt-out. Review both settings before activating or deactivating the integration and clear cached pages.
 
 ### Mapping categories and revisiting consent
 

@@ -1,0 +1,24 @@
+#ccload {max-width: 1120px}
+#ccload .nav-tab-wrapper {display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 0}
+#ccload .nav-tab {margin: 0}
+#ccload .nav-tab-active {background: white; border-bottom-color: white}
+#ccload .ccload-panel {background: white; border: 1px solid #c3c4c7; border-top: 0; padding: clamp(14px, 3vw, 32px)}
+#ccload .ccload-panel > h2:first-child {margin-top: 0}
+#ccload .ccload-summary {display: grid; grid-template-columns: repeat(auto-fit, minmax(175px,1fr)); gap: 12px; margin: 20px 0}
+#ccload .ccload-summary div {padding: 15px; background: #f6f7f7; border-left: 3px solid var(--wp-admin-theme-color, #2271b1)}
+#ccload dt {color: #50575e}
+#ccload dd {font-size: 15px; font-weight: 600; margin: 6px 0 0}
+#ccload .CodeMirror, #ccload [data-editor] {height: clamp(320px, 54vh, 730px); margin: 12px 0; border: 1px solid #8c8f94; font-size: 14px}
+#ccload .CodeMirror-focused {outline: 2px solid var(--wp-admin-theme-color, #2271b1)}
+#ccload details {margin: 18px 0}
+#ccload summary {cursor: pointer; font-weight: 600}
+#ccload hr {margin: 24px 0}
+#ccload td, #ccload th, #ccload code {overflow-wrap: anywhere}
+#ccload [hidden] {display: none}
+#ccload .submit {margin-bottom: 0; padding-bottom: 0}
+#ccload select, #ccload input {max-width: 100%}
+@media (max-width: 782px) {
+    #ccload .nav-tab-wrapper {border-bottom: 1px solid #c3c4c7}
+    #ccload .widefat {table-layout: fixed}
+    #ccload .widefat td, #ccload .widefat th {padding: 8px 4px}
+}

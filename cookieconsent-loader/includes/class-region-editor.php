@@ -1,60 +1,156 @@
 <?php
+defined('ABSPATH') || exit;
 
 class CCLOAD_Region_Editor {
-    public static function render() {
-        $settings = CCLOAD_Regions::settings();
+    private static function fields($regions) {
+        wp_nonce_field('ccload_save_regions', 'ccload_regions_nonce');
+        echo '<input type="hidden" name="revision" value="' . esc_attr(hash('sha256', serialize($regions))) . '">';
+    }
+
+    public static function location($settings, $allowed) {
         ?>
-        <hr>
-        <h2>Regional configurations</h2>
-        <p>The default is the saved Configuration JS above. All regions share CSS and, when active, WP Consent API mode and mappings.</p>
+        <h2>Location source</h2>
+        <p>Select one source. The loader uses the subdivision first, then the country and finally the default configuration.</p>
         <form method="post">
-            <?php wp_nonce_field('ccload_save_regions', 'ccload_regions_nonce'); ?>
-            <label>Location source
-                <select name="source">
+            <fieldset <?php disabled(!$allowed); ?>>
+                <?php self::fields($settings); ?>
+                <label for="ccload-source">Resolve location using</label>
+                <select name="source" id="ccload-source">
                     <?php foreach (CCLOAD_Regions::SOURCES as $key => $label) : ?>
                         <option value="<?php echo esc_attr($key); ?>" <?php selected($key, $settings['source']); ?>><?php echo esc_html($label); ?></option>
                     <?php endforeach; ?>
                 </select>
-            </label>
-            <p class="description">Only use headers behind a trusted proxy. Forward location headers or cookies to the uncached REST route. The WordPress filter is ccload_location.</p>
-            <details <?php if (in_array($settings['source'], ['javascript', 'cookie'], true)) { echo 'open'; } ?>>
-                <summary>JavaScript object or cookie settings</summary>
-                <p>For JavaScript, enter a global object name without window. Use dot paths relative to the object, e.g. visitorData, location.country and location.state. For cookies, leave the object blank and enter cookie names instead.</p>
-                <?php foreach (['object' => 'Global object', 'country' => 'Country path or cookie', 'region' => 'Subdivision path or cookie (optional)'] as $key => $label) : ?>
-                    <p><label><?php echo esc_html($label); ?>
-                        <input class="regular-text" name="<?php echo esc_attr($key); ?>" value="<?php echo esc_attr($settings[$key]); ?>">
-                    </label></p>
+                <p data-source="off">Only the default configuration loads. Existing profiles are retained.</p>
+                <p data-source="cloudflare">Enable visitor location headers for <code>CF-IPCountry</code> and <code>CF-Region-Code</code>.</p>
+                <p data-source="cloudfront">Forward <code>CloudFront-Viewer-Country</code> and <code>CloudFront-Viewer-Country-Region</code> in the origin request policy.</p>
+                <p data-source="cloudfront cloudflare">Only trust these headers if your proxy strips client-supplied values and direct origin access is restricted.</p>
+                <p data-source="filter">Return an array with country and region keys from the <code>ccload_location</code> WordPress filter. It runs during the selector request.</p>
+                <p data-source="javascript">For <code>window.visitor.geo.country</code> enter <code>visitor</code> and <code>geo.country</code>. The browser waits up to 500 ms.</p>
+                <p data-source="cookie">Enter the names of existing cookies sent to the selector URL. Each cookie must contain a single location code.</p>
+                <?php foreach (['object' => 'Global object', 'country' => 'Country', 'region' => 'Subdivision (optional)'] as $key => $label) : ?>
+                    <p data-source="<?php echo $key === 'object' ? 'javascript' : 'javascript cookie'; ?>">
+                        <label><?php echo esc_html($label); ?><br>
+                            <input class="regular-text" name="<?php echo esc_attr($key); ?>" value="<?php echo esc_attr($settings[$key]); ?>">
+                        </label>
+                    </p>
                 <?php endforeach; ?>
-            </details>
-            <p>Enter country or subdivision codes separated by commas. Subdivisions take priority. Save to add another profile. Leave the last row blank to skip it.</p>
-            <?php
-            $rows = $settings['profiles'];
-            $rows[] = ['codes' => [], 'id' => ''];
-            foreach ($rows as $index => $profile) :
-                $codes = implode(', ', $profile['codes']);
-                $js = $profile['js'] ?? '';
-                ?>
-                <details <?php if (!$codes) { echo 'open'; } ?>>
-                    <input type="hidden" name="profiles[<?php echo (int) $index; ?>][uuid]" value="<?php echo esc_attr($profile['uuid'] ?? ''); ?>">
-                    <summary><strong><?php echo esc_html($codes ?: 'Add configuration'); ?></strong></summary>
-                    <p><label>Locations <input class="regular-text" name="profiles[<?php echo (int) $index; ?>][codes]" placeholder="AU, NZ, US-CA" value="<?php echo esc_attr($codes); ?>"></label>
-                    <?php if ($codes) : ?>
-                        <label><input type="checkbox" name="profiles[<?php echo (int) $index; ?>][remove]" value="1"> Remove profile on save</label>
-                    <?php endif; ?></p>
-                    <label>Configuration JS
-                        <textarea class="large-text code" rows="10" name="profiles[<?php echo (int) $index; ?>][js]"><?php echo esc_textarea($js); ?></textarea>
-                    </label>
-                </details>
-            <?php endforeach; ?>
-            <input type="hidden" name="regions_complete" value="1">
-            <?php submit_button('Save regional settings'); ?>
+                <p class="description">Keep POST requests to <code><?php echo esc_html(rest_url('ccload/v1/resolve')); ?></code> accessible and uncached. Clear cached pages after source changes.</p>
+                <?php if ($allowed) { submit_button('Save location source'); } ?>
+            </fieldset>
         </form>
         <?php
     }
 
+    public static function profiles($state, $allowed) {
+        $settings = $state['regions'];
+        $profiles = array_column($settings['profiles'], null, 'uuid');
+        $key = isset($_GET['edit']) && is_string($_GET['edit']) ? sanitize_key($_GET['edit']) : '';
+        $url = CCLOAD_Admin_Page::url('profiles');
+        if ($allowed && ($key === 'new' || isset($profiles[$key]))) {
+            $profile = $profiles[$key] ?? [];
+            $copy = $profile && isset($_GET['copy']);
+            $new = !$profile || $copy;
+            $name = $profile['name'] ?? implode(', ', $profile['codes'] ?? []);
+            $values = [
+                'name' => $copy ? $name . ' copy' : $name,
+                'codes' => $new ? '' : implode(', ', $profile['codes']),
+                'js' => $profile['js'] ?? CCLOAD_Admin_Page::template_js($state),
+                'enabled' => $profile['enabled'] ?? true,
+            ];
+            if (isset($_POST['profile_action'], $_POST['profile']) && is_array($_POST['profile'])) {
+                $posted = wp_unslash($_POST['profile']);
+                foreach (['name', 'codes', 'js'] as $field) {
+                    if (is_string($posted[$field] ?? null)) {
+                        $values[$field] = $posted[$field];
+                    }
+                }
+                $values['enabled'] = isset($posted['enabled']);
+            }
+            ?>
+            <a href="<?php echo esc_url($url); ?>">← All profiles</a>
+            <h2><?php echo $new ? 'Add regional profile' : 'Edit regional profile'; ?></h2>
+            <form method="post">
+                <?php self::fields($settings); ?>
+                <input type="hidden" name="profile_id" value="<?php echo $new ? '' : esc_attr($key); ?>">
+                <p><label>Profile name<br><input class="regular-text" name="profile[name]" maxlength="100" required value="<?php echo esc_attr($values['name']); ?>"></label></p>
+                <p><label>Country or subdivision codes<br><input class="regular-text" name="profile[codes]" required placeholder="AU, NZ, US-CA" value="<?php echo esc_attr($values['codes']); ?>"></label></p>
+                <p><label><input type="checkbox" name="profile[enabled]" value="1" <?php checked($values['enabled']); ?>> Enabled</label></p>
+                <label for="ccload-code">Configuration JavaScript</label>
+                <p class="description">Save a complete CookieConsent configuration. CSS is shared. When WP Consent API is active, the default mode and category mappings apply to every profile.</p>
+                <textarea id="ccload-code" data-editor class="large-text code" rows="24" name="profile[js]"><?php echo esc_textarea($values['js']); ?></textarea>
+                <p><button class="button button-primary" name="profile_action" value="save">Save profile</button></p>
+                <?php if (!$new) : ?>
+                    <details><summary>Delete profile</summary>
+                        <label><input type="checkbox" name="confirm_delete" value="1"> Delete this profile and its location assignments</label>
+                        <button class="button" formnovalidate name="profile_action" value="delete">Confirm deletion</button>
+                    </details>
+                <?php endif; ?>
+            </form>
+            <?php
+            return;
+        }
+        ?>
+        <h2>Regional profiles</h2>
+        <p>Source: <a href="<?php echo esc_url(CCLOAD_Admin_Page::url('location')); ?>"><?php echo esc_html(CCLOAD_Regions::SOURCES[$settings['source']]); ?></a>. The default configuration covers all unmatched locations.</p>
+        <?php if ($allowed) : ?>
+            <p><a class="button button-primary" href="<?php echo esc_url(add_query_arg('edit', 'new', $url)); ?>">Add profile</a></p>
+        <?php endif; ?>
+        <table class="widefat striped"><thead><tr><th>Profile</th><th>Locations</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+        <?php if (!$profiles) : ?><tr><td colspan="4">No regional profiles yet. New profiles start with a copy of the default configuration.</td></tr><?php endif; ?>
+        <?php foreach ($profiles as $uuid => $row) :
+            $edit = add_query_arg('edit', $uuid, $url); ?>
+            <tr><td><strong><?php echo esc_html($row['name'] ?? implode(', ', $row['codes'])); ?></strong></td>
+                <td><?php echo esc_html(implode(', ', $row['codes'])); ?></td>
+                <td><?php echo ($row['enabled'] ?? true) ? 'Enabled' : 'Disabled'; ?></td>
+                <td><?php if ($allowed) : ?>
+                    <a href="<?php echo esc_url($edit); ?>">Edit</a> · <a href="<?php echo esc_url(add_query_arg('copy', '1', $edit)); ?>">Duplicate</a>
+                <?php else : ?>Read-only<?php endif; ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody></table>
+        <?php
+    }
+
     public static function save($input) {
-        $next = self::validate($input);
-        return is_string($next) ? $next : CCLOAD_Storage::save(['regions' => $next]);
+        $current = CCLOAD_Regions::settings();
+        if (($input['revision'] ?? '') !== hash('sha256', serialize($current))) {
+            return 'Regional settings changed in another tab. Reload before saving.';
+        }
+        $next = $current;
+        $rows = array_column($current['profiles'], null, 'uuid');
+        foreach ($rows as $id => $row) {
+            $rows[$id]['codes'] = implode(',', $row['codes']);
+        }
+        if (isset($input['profile_action'])) {
+            $id = $input['profile_id'] ?? null;
+            if (!is_string($id) || ($id !== '' && !isset($rows[$id]))) {
+                return 'Unknown profile.';
+            }
+            if ($input['profile_action'] === 'delete') {
+                if ($id === '' || ($input['confirm_delete'] ?? '') !== '1') {
+                    return 'Confirm deletion before removing a profile.';
+                }
+                unset($rows[$id]);
+            } elseif ($input['profile_action'] === 'save') {
+                $row = $input['profile'] ?? [];
+                if (!is_array($row) || !is_string($row['name'] ?? null) || !trim(sanitize_text_field($row['name'])) ||
+                    !is_string($row['codes'] ?? null) || !trim($row['codes']) || !is_string($row['js'] ?? null)) {
+                    return 'Provide a profile name, locations and configuration.';
+                }
+                $rows[$id] = ['uuid' => $id, 'name' => sanitize_text_field($row['name']), 'enabled' => isset($row['enabled']),
+                    'codes' => $row['codes'], 'js' => $row['js']];
+            } else {
+                return 'Unknown profile operation.';
+            }
+        } else {
+            foreach (['source', 'country', 'region', 'object'] as $field) {
+                $next[$field] = $input[$field] ?? '';
+            }
+        }
+        $next['profiles'] = array_values($rows);
+        $next['regions_complete'] = 1;
+        $valid = self::validate($next);
+        return is_string($valid) ? $valid : CCLOAD_Storage::save(['regions' => $valid]);
     }
 
     public static function validate($input) {
@@ -118,10 +214,23 @@ class CCLOAD_Region_Editor {
                 return 'Invalid or duplicate profile identifier.';
             }
             $ids[$uuid] = true;
+            $meta = [];
+            if (array_key_exists('name', $row)) {
+                if (!is_string($row['name']) || strlen($row['name']) > 400 || sanitize_text_field($row['name']) === '') {
+                    return 'Invalid profile name.';
+                }
+                $meta['name'] = sanitize_text_field($row['name']);
+            }
+            if (array_key_exists('enabled', $row)) {
+                if (!is_bool($row['enabled'])) {
+                    return 'Invalid profile status.';
+                }
+                $meta['enabled'] = $row['enabled'];
+            }
             $next['profiles'][] = [
                 'uuid' => $uuid, 'id' => hash('sha256', $row['js']),
                 'codes' => $codes, 'js' => $row['js'],
-            ];
+            ] + $meta;
         }
         return $next;
     }

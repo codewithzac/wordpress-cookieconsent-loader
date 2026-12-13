@@ -26,7 +26,7 @@ class CCLOAD_Assets {
         wp_enqueue_style('ccload-cookieconsent-css', CCLOAD_ASSETS_URL . 'cookieconsent.css', [], $version);
         wp_enqueue_script('ccload-cookieconsent-js', CCLOAD_ASSETS_URL . 'cookieconsent.umd.js', [], $version, true);
         $regions = CCLOAD_Regions::settings();
-        if ($regions['source'] !== 'off' && $regions['profiles']) {
+        if ($regions['source'] !== 'off' && array_filter($regions['profiles'], static function ($row) { return $row['enabled'] ?? true; })) {
             CCLOAD_Regions::enqueue($regions);
         } else {
             wp_enqueue_script('ccload-cookieconsent-config', CCLOAD_ASSETS_URL . CCLOAD_Storage::name('js'),

@@ -1,8 +1,10 @@
-# Regional configurations · experimental branch
+# Regional configurations
 
 Use a staging site. Back up all generated JavaScript and CSS before replacing this plugin. Use the [pre-upgrade capture procedure](README.md) before replacing a 0.3.x build.
 
-Open **Settings → CookieConsent → Regional configurations**. Choose one source. Enter a comma-separated list of countries or subdivisions and paste a complete configuration, including the CookieConsent.run call. Save, then repeat for additional profiles. Use the main Configuration JS editor for the default. Disabling selection preserves your profiles.
+Save **Default configuration** first. In **Regional profiles**, select **Add profile** to start with the default script, or **Duplicate** to start from another profile. Give it a name and a comma-separated list of locations. Keep the CookieConsent.run call. Save, then choose a source under **Geolocation**. A disabled profile retains its assigned codes but cannot match. Disabling the source turns off the lookup and keeps all profiles.
+
+**Edit** preserves the profile identifier even when the script changes. Duplicates receive a new ID and start without assigned locations. Confirm deletion inside the profile editor. If two tabs edit regional settings, reload the stale one before saving again.
 
 An exact subdivision such as US-CA wins over US, then the default applies. Use ISO two-letter countries and subdivision codes such as CA, VIC or US-CA. Codes are case-insensitive. Keep the default conservative. All profiles use the same CSS and library. When WP Consent API is active, the original global mode and category mappings still apply to every profile. Keep category identifiers, cookie name, scope and consent revision consistent across configurations. The loader stores no visitor location or previous profile and does not reset consent on travel.
 

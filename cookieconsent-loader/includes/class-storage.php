@@ -109,10 +109,10 @@ final class CCLOAD_Storage {
             $prior = [];
             foreach ($options as $key => $value) {
                 $before = get_option($key, null);
-                if ($before === $value) {
+                if ($before === $value || ($before === null && get_option($key) === $value)) {
                     continue;
                 }
-                if (!update_option($key, $value, false) && get_option($key, null) !== $value) {
+                if (!update_option($key, $value, false) && get_option($key) !== $value) {
                     foreach ($prior as $restore => $original) {
                         if ($original === null) {
                             delete_option($restore);

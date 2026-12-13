@@ -57,5 +57,63 @@ check_storage(CCLOAD_Storage::recover() && file_get_contents(CCLOAD_ASSETS_DIR .
 file_put_contents(CCLOAD_Regions::path($hash), 'corrupt');
 check_storage(CCLOAD_Storage::recover(true) && file_get_contents(CCLOAD_Regions::path($hash)) === $regional, 'repair corrupt asset');
 check_storage(!isset(wp_load_alloptions()[CCLOAD_Storage::KEY]), 'no autoload');
+$regions = CCLOAD_Regions::settings();
+$revision = hash('sha256', serialize($regions));
+$input = [
+    'revision' => $revision, 'profile_action' => 'save', 'profile_id' => '',
+    'profile' => ['name' => 'California', 'codes' => 'US-CA', 'js' => $js, 'enabled' => '1'],
+];
+check_storage(CCLOAD_Region_Editor::save($input) === '', 'create named profile');
+check_storage(CCLOAD_Region_Editor::save($input) !== '', 'reject stale edit');
+$regions = CCLOAD_Regions::settings();
+$input['revision'] = hash('sha256', serialize($regions));
+check_storage(CCLOAD_Region_Editor::save($input) !== '', 'reject duplicate code');
+$input['profile_id'] = $regions['profiles'][1]['uuid'];
+unset($input['profile']['enabled']);
+check_storage(CCLOAD_Region_Editor::save($input) === '', 'disable profile');
+$disabled = CCLOAD_Regions::settings();
+check_storage($disabled['profiles'][1]['uuid'] === $input['profile_id'] &&
+    CCLOAD_Regions::match_profile($disabled['profiles'], 'US', 'CA') === '', 'disabled match and stable ID');
+$named = CCLOAD_Backup::export();
+check_storage(CCLOAD_Backup::restore($named) === '' && CCLOAD_Backup::export() === $named, 'profile metadata round trip');
+$input['revision'] = hash('sha256', serialize($disabled));
+$input['profile_action'] = 'delete';
+check_storage(CCLOAD_Region_Editor::save($input) !== '', 'require confirmation');
+$input['confirm_delete'] = '1';
+check_storage(CCLOAD_Region_Editor::save($input) === '' && CCLOAD_Regions::settings() === $state['regions'], 'delete selected profile');
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+$admin = new CCLOAD_Admin_Page();
+$admin->register_settings();
+delete_option('ccload_display_for_roles');
+delete_option('ccload_wp_consent_api_mapping');
+$clean = CCLOAD_Backup::export();
+check_storage(CCLOAD_Backup::restore($clean) === '', 'restore registered defaults with no stored option');
+check_storage(CCLOAD_Backup::restore($backup) === '', 'restore assigned roles and mappings');
+$forged = $backup;
+$forged['configuration']['regions']['profiles'][0]['enabled'] = 'false';
+check_storage(CCLOAD_Backup::restore($forged) !== '' && CCLOAD_Storage::read() === $state, 'reject invalid enabled flag');
+$unsafe = $state['regions'];
+$unsafe['regions_complete'] = 1;
+$unsafe['source'] = 'javascript';
+$unsafe['object'] = 'visitor';
+$unsafe['country'] = 'geo.constructor';
+check_storage(is_string(CCLOAD_Region_Editor::validate($unsafe)), 'reject unsafe property path');
+$_GET['tab'] = 'default';
+update_user_option(1, 'syntax_highlighting', 'false', true);
+$admin->enqueue_admin_assets('settings_page_ccload-admin');
+ob_start();
+$admin->render_admin_page();
+$html = ob_get_clean();
+check_storage(!wp_script_is('code-editor', 'enqueued') && strpos($html, 'data-editor') !== false, 'plain editor fallback');
+$limited = wp_create_user('settings_only', wp_generate_password());
+$user = new WP_User($limited);
+$user->add_cap('manage_options');
+wp_set_current_user($limited);
+ob_start();
+$admin->render_admin_page();
+$readonly = ob_get_clean();
+check_storage(strpos($readonly, 'readonly=') !== false && strpos($readonly, 'ccload_nonce') === false &&
+    strpos($readonly, 'tab=backup') === false, 'settings-only user cannot edit code or see backups');
+wp_set_current_user(1);
 deactivate_plugins($plugin);
 check_storage(!is_plugin_active($plugin) && CCLOAD_Storage::read() === $state, 'deactivate preserves state');

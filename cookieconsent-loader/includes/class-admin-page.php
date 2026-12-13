@@ -3,7 +3,6 @@
 class CCLOAD_Admin_Page {
 
     protected $github_updater;
-    protected $releases;
 
     public function __construct() {
         $this->github_updater = new CCLOAD_GitHub_Updater([
@@ -124,186 +123,175 @@ class CCLOAD_Admin_Page {
         return $this->can_edit_css() && current_user_can('unfiltered_html');
     }
 
+    private function tab() {
+        return isset($_GET['tab']) && is_string($_GET['tab']) ? sanitize_key($_GET['tab']) : 'general';
+    }
+
+    public static function url($tab, $params = []) {
+        return add_query_arg(['page' => 'ccload-admin', 'tab' => $tab] + $params, admin_url('options-general.php'));
+    }
+
     public function enqueue_admin_assets($hook) {
         if ($hook !== 'settings_page_ccload-admin') {
             return;
         }
-
-        // Codemirror 5
-        wp_enqueue_style('codemirror-css', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/lib/codemirror.css', [], null);
-        wp_enqueue_script('codemirror-js', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/lib/codemirror.js', [], null, true);
-        wp_enqueue_script('codemirror-mode-css', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/mode/css/css.js', ['codemirror-js'], null, true);
-        wp_enqueue_script('codemirror-mode-js', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/mode/javascript/javascript.js', ['codemirror-js'], null, true);
-
-        // Codemirror 5 linting - disable CSS linting for now
-        wp_enqueue_style('codemirror-lint-css', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/lint/lint.css', [], null);
-        wp_enqueue_script('codemirror-lint-js', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/lint/lint.js', ['codemirror-js'], null, true);
-        wp_enqueue_script('jshint', 'https://cdn.jsdelivr.net/npm/jshint@2.13.6/dist/jshint.js', [], null, true);
-        wp_enqueue_script('codemirror-js-lint', 'https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/lint/javascript-lint.js', ['codemirror-mode-js', 'codemirror-lint-js', 'jshint'], null, true);
-        wp_enqueue_script('ccload-admin', CCLOAD_STATIC_URL . 'admin.js',
-            ['jquery', 'codemirror-js-lint', 'codemirror-mode-css'], filemtime(CCLOAD_STATIC_DIR . 'admin.js'), true);
-        $api = new CCLOAD_WP_Consent_API();
-        wp_localize_script('ccload-admin', 'ccloadEditor', [
-            'editJS' => $this->can_edit_js(),
-            'editCSS' => $this->can_edit_css(),
-            'mapping' => $api->get_category_mapping(),
-            'categories' => $api->get_wp_consent_api_categories(),
-        ]);
+        $tab = $this->tab();
+        $editor = false;
+        if (in_array($tab, ['default', 'appearance', 'integrations'], true) || ($tab === 'profiles' && isset($_GET['edit']))) {
+            $editor = wp_enqueue_code_editor(['type' => $tab === 'appearance' ? 'text/css' : 'text/javascript']);
+        }
+        wp_enqueue_style('ccload-admin', CCLOAD_STATIC_URL . 'admin.css', [], filemtime(CCLOAD_STATIC_DIR . 'admin.css'));
+        wp_enqueue_script('ccload-admin', CCLOAD_STATIC_URL . 'admin.js', $editor ? ['code-editor'] : [],
+            filemtime(CCLOAD_STATIC_DIR . 'admin.js'), true);
+        $settings = ['editor' => $editor];
+        if ($tab === 'integrations') {
+            $api = new CCLOAD_WP_Consent_API();
+            $settings['mapping'] = $api->get_category_mapping();
+            $settings['categories'] = $api->get_wp_consent_api_categories();
+        }
+        wp_add_inline_script('ccload-admin', 'window.ccloadEditor = ' .
+            wp_json_encode($settings, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';', 'before');
     }
 
     public function render_admin_page() {
+        $tabs = ['general' => 'General', 'default' => 'Default configuration', 'profiles' => 'Regional profiles',
+            'location' => 'Geolocation', 'appearance' => 'Appearance', 'integrations' => 'Integrations'];
+        if ($this->can_edit_js()) {
+            $tabs['backup'] = 'Backup & recovery';
+        }
+        $tab = isset($tabs[$this->tab()]) ? $this->tab() : 'general';
         $state = CCLOAD_Storage::read();
-        $config_js = $state['js'] !== '' ? $state['js'] : file_get_contents(CCLOAD_STATIC_DIR . 'cookieconsent.config.dist.js');
-        $custom_css = $state['css'];
-
-        $current_version = get_option('ccload_cookieconsent_version', 'Not Installed');
-        $selected_version = get_option('ccload_preferred_version') ?: $current_version;
-        $last_updated    = get_option('ccload_cookieconsent_last_updated', 'Never');
-        if ($last_updated != 'Never') {
-            $last_updated = date('Y-m-d H:i:s e', $last_updated);
-        }
-        
-        // Paths of local files
-        $js_path = CCLOAD_ASSETS_DIR . 'cookieconsent.umd.js';
-        $css_path = CCLOAD_ASSETS_DIR . 'cookieconsent.css';
-
-        // Check if files exist locally
-        $js_exists = file_exists($js_path);
-        $css_exists = file_exists($css_path);
-        
-        if (!$js_exists || !$css_exists) {
-            $current_version = 'Not installed';
-            $last_updated = 'N/A';
-        }
-        $js_filetime = $js_exists ? date('Y-m-d H:i:s e', filemtime($js_path)) : 'N/A';
-        $css_filetime = $css_exists ? date('Y-m-d H:i:s e', filemtime($css_path)) : 'N/A';
-
-        // Fetch all releases
-        $can_update = $this->can_update_library();
-        $can_js = $this->can_edit_js();
-        $can_css = $this->can_edit_css();
-        $api = new CCLOAD_WP_Consent_API();
-        $this->releases = $can_update ? $this->github_updater->get_all_releases() : [];
-
+        $regions = $state['regions'];
+        $count = count(array_filter($regions['profiles'], static function ($p) { return $p['enabled'] ?? true; }));
         ?>
-        <div class="wrap">
+        <div class="wrap" id="ccload">
             <h1>CookieConsent Loader</h1>
-            
-            <?php if ($can_js) { CCLOAD_Backup::render(); } ?>
-            <h2>Current Version Info</h2>
-            <table class="form-table">
-                <tr>
-                    <th>Current Version:</th>
-                    <td><?php echo esc_html($current_version); ?></td>
-                </tr>
-                <tr>
-                    <th>Last Updated:</th>
-                    <td><?php echo esc_html($last_updated); ?></td>
-                </tr>
-                <tr>
-                    <th>JS File Path:</th>
-                    <td><?php echo esc_html($js_path); ?> <?php echo $js_exists ? '<br>(Exists, last modified: ' . esc_html($js_filetime) . ')' : '(Not found)'; ?></td>
-                </tr>
-                <tr>
-                    <th>CSS File Path:</th>
-                    <td><?php echo esc_html($css_path); ?> <?php echo $css_exists ? '<br>(Exists, last modified: ' . esc_html($css_filetime) . ')' : '(Not found)'; ?></td>
-                </tr>
-            </table>
-
-            <hr>
-            <?php if ($can_update) : ?>
-            <h2>Select a Version to Update</h2>
-            <p class="description">Select a release and click "Update to Selected Release" to download JS and CSS files for that version.</p>
-            <form method="post">
-                <?php wp_nonce_field('ccload_update_version','ccload_update_nonce'); ?>
-                <table class="form-table">
-                    <tr>
-                        <th><label for="ccload_selected_version">Available Releases:</label></th>
-                        <td>
-                            <select id="ccload_selected_version" name="ccload_selected_version">
-                                <?php
-                                if (!empty($this->releases)) {
-                                    foreach ($this->releases as $release) {
-                                        $tag = $release['tag_name'] ?? '';
-                                        echo '<option value="' . esc_attr($tag) . '"' . selected($tag, $selected_version, false) . '>' . esc_html($tag) . ' - ' . esc_html($release['name'] ?? '') . '</option>';
-                                    }
-                                } else {
-                                    echo '<option value="">No releases found.</option>';
-                                }
-                                ?>
-                            </select>
-                        </td>
-                    </tr>
-                </table>
-                <p><input type="submit" class="button button-primary" name="ccload_update_version_action" value="Update to Selected Release"></p>
-            </form>
-
-            <?php else : ?>
-                <p>Library updates require permission to update plugins.</p>
+            <nav class="nav-tab-wrapper" aria-label="CookieConsent settings">
+                <?php foreach ($tabs as $key => $title) : ?>
+                    <a class="nav-tab <?php if ($key === $tab) { echo 'nav-tab-active'; } ?>" <?php if ($key === $tab) { echo 'aria-current="page"'; } ?>
+                       href="<?php echo esc_url(self::url($key)); ?>"><?php echo esc_html($title); ?></a>
+                <?php endforeach; ?>
+            </nav>
+            <?php if (isset($_GET['saved']) && $_GET['saved'] === 'profile') : ?>
+                <div class="notice notice-success inline"><p>Regional profiles updated.</p></div>
             <?php endif; ?>
-            <hr>
-            <form method="post" action="options.php">
-                <?php
-                settings_fields('ccload_display_group');
-                do_settings_sections('ccload-admin');
-                submit_button('Save Display Settings');
-                ?>
-            </form>
-
-            <hr>
-            <h2>Configuration JS</h2>
-            <form method="post">
-                <?php if ($can_css) { wp_nonce_field('ccload_save_files', 'ccload_nonce'); } ?>
-                <?php if (!$can_js) : ?>
-                    <p>JavaScript is read-only. Editing requires plugin editing and unfiltered HTML permissions.</p>
-                <?php endif; ?>
-                <?php if ($api->is_wp_consent_api_active()) : ?>
-                    <label for="ccload-mode">Consent mode</label>
-                    <select id="ccload-mode" name="ccload_mode" <?php disabled(!$can_js); ?>>
-                        <option value="opt-in" <?php selected($api->configured_mode(), 'opt-in'); ?>>Opt-in</option>
-                        <option value="opt-out" <?php selected($api->configured_mode(), 'opt-out'); ?>>Opt-out</option>
-                    </select>
-                    <p class="description">While WP Consent API is active, this overrides the JavaScript mode for both systems. Defaults to opt-in. Use Save Files to apply.</p>
-                <?php endif; ?>
-                <textarea id="ccload_config_js" name="ccload_config_js" <?php disabled(!$can_js); ?> style="width:100%; height:300px;"><?php echo esc_textarea($config_js); ?></textarea>
-
-                <h2>Custom CSS</h2>
-                <textarea id="ccload_custom_css" name="ccload_custom_css" <?php disabled(!$can_css); ?> style="width:100%; height:300px;"><?php echo esc_textarea($custom_css); ?></textarea>
-
-                <?php if ($can_css) : ?>
-                    <p><input type="submit" class="button button-primary" value="Save Files"></p>
-                <?php else : ?>
-                    <p>File editing is disabled or unavailable for your account.</p>
-                <?php endif; ?>
-            </form>
-
-            <hr>
-            <form method="post" action="options.php">
-                <?php settings_fields('ccload_mapping_group'); ?>
-                <h2>WP Consent API Integration</h2>
-                <p class="description">Map the categories from your Configuration JS to the standard WP Consent API categories. Categories with the 'readOnly' flag will be ignored.</p>
-                <?php
-                $consent_api = new CCLOAD_WP_Consent_API();
-                $config_path = CCLOAD_ASSETS_DIR . CCLOAD_Storage::name('js');
-                $config_exists = file_exists($config_path);
-
-                if (!$consent_api->is_wp_consent_api_active()) {
-                    echo '<p style="color:red;">WP Consent API is not active. Please install and activate the <a href="https://wordpress.org/plugins/wp-consent-api/" target="_blank">WP Consent API plugin</a> to use this feature.</p>';
-                } elseif (!$config_exists) {
-                    echo '<p style="color:red;">The <code>cookieconsent.config.js</code> file does not exist. Please save the Configuration JS file above to create it.</p>';
-                } else {
-                    echo '<p style="color:green;">WP Consent API is installed and active.</p>';
-                }
-                ?>
-                <table id="ccload-consent-api-mapping-table" class="form-table">
-                    <tbody>
-                        <!-- Rows will be populated by JavaScript -->
-                    </tbody>
-                </table>
-                <?php submit_button('Save WP Consent API Mapping', 'primary', 'ccload-save-mapping', true, ['disabled' => 'disabled']); ?>
-            </form>
-            <?php if ($can_js) { CCLOAD_Region_Editor::render(); } ?>
+            <section class="ccload-panel">
+            <?php
+            switch ($tab) {
+                case 'general':
+                    $this->general($state, $count);
+                    break;
+                case 'default':
+                case 'appearance':
+                    $this->editor($state, $tab === 'appearance');
+                    break;
+                case 'profiles':
+                    CCLOAD_Region_Editor::profiles($state, $this->can_edit_js());
+                    break;
+                case 'location':
+                    CCLOAD_Region_Editor::location($regions, $this->can_edit_js());
+                    break;
+                case 'integrations':
+                    $this->integrations($state);
+                    break;
+                case 'backup':
+                    CCLOAD_Backup::render();
+                    break;
+            }
+            ?>
+            </section>
         </div>
+        <?php
+    }
+
+    private function general($state, $count) {
+        $installed = is_readable(CCLOAD_ASSETS_DIR . 'cookieconsent.umd.js') && is_readable(CCLOAD_ASSETS_DIR . 'cookieconsent.css');
+        $version = get_option('ccload_cookieconsent_version', '');
+        $preferred = get_option('ccload_preferred_version') ?: $version;
+        $source = $state['regions']['source'];
+        $ready = (new CCLOAD_Assets())->has_required_assets();
+        ?>
+        <h2>Library and configuration</h2>
+        <dl class="ccload-summary">
+            <div><dt>CookieConsent</dt><dd><?php echo esc_html($installed ? ($version ?: 'Installed') : 'Not installed'); ?></dd></div>
+            <div><dt>Default assets</dt><dd><?php echo $ready ? 'Available' : 'Incomplete'; ?></dd></div>
+            <div><dt>Enabled profiles</dt><dd><?php echo (int) $count; ?></dd></div>
+            <div><dt>Location source</dt><dd><?php echo esc_html(CCLOAD_Regions::SOURCES[$source]); ?></dd></div>
+        </dl>
+        <?php if (strlen(trim($state['js'])) <= 10) : ?>
+            <p>To enable the banner, <a href="<?php echo esc_url(self::url('default')); ?>">save a default configuration</a> after installing the library.</p>
+        <?php endif; ?>
+        <?php if ($count && $source === 'off') : ?>
+            <p>Only the default configuration will load until you <a href="<?php echo esc_url(self::url('location')); ?>">select a location source</a>.</p>
+        <?php endif; ?>
+        <?php if ($this->can_update_library()) :
+            $releases = $this->github_updater->get_all_releases(); ?>
+            <form method="post">
+                <?php wp_nonce_field('ccload_update_version', 'ccload_update_nonce'); ?>
+                <label for="ccload_selected_version">Available releases</label>
+                <select id="ccload_selected_version" name="ccload_selected_version">
+                    <?php foreach ($releases as $release) : ?>
+                        <option value="<?php echo esc_attr($release['tag_name']); ?>" <?php selected($release['tag_name'], $preferred); ?>><?php echo esc_html($release['tag_name']); ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <button class="button" <?php disabled(!$releases); ?>>Install selected release</button>
+                <p class="description"><?php echo $releases ? 'Both files are verified against GitHub before installation.' : 'No releases available. Check GitHub connectivity and retry.'; ?></p>
+            </form>
+        <?php endif; ?>
+        <hr>
+        <form method="post" action="options.php">
+            <?php settings_fields('ccload_display_group'); do_settings_sections('ccload-admin'); submit_button('Save display settings'); ?>
+        </form>
+        <?php
+    }
+
+    public static function template_js($state) {
+        return $state['js'] !== '' ? $state['js'] : file_get_contents(CCLOAD_STATIC_DIR . 'cookieconsent.config.dist.js');
+    }
+
+    private function editor($state, $css) {
+        $allowed = $css ? $this->can_edit_css() : $this->can_edit_js();
+        $api = new CCLOAD_WP_Consent_API();
+        ?>
+        <h2><?php echo $css ? 'Shared custom CSS' : 'Default JavaScript'; ?></h2>
+        <p><?php echo $css ? 'Applies to every profile. Clear the editor to remove custom styling.' : 'Used when geolocation is off, no profile matches or a lookup fails.'; ?></p>
+        <form method="post">
+            <?php if ($allowed) { wp_nonce_field('ccload_save_files', 'ccload_nonce'); } ?>
+            <input type="hidden" name="asset" value="<?php echo $css ? 'css' : 'js'; ?>">
+            <?php if (!$css && $api->is_wp_consent_api_active()) : ?>
+                <label>WP Consent API mode
+                    <select name="ccload_mode" <?php disabled(!$allowed); ?>>
+                        <option value="opt-in" <?php selected($state['mode'], 'opt-in'); ?>>Opt-in</option>
+                        <option value="opt-out" <?php selected($state['mode'], 'opt-out'); ?>>Opt-out</option>
+                    </select>
+                </label>
+                <p class="description">While WP Consent API is active this overrides the JavaScript mode in every profile. Deactivating the integration restores each script’s own mode.</p>
+            <?php endif; ?>
+            <textarea class="large-text code" rows="24" data-editor id="ccload-code" name="code" aria-label="<?php echo $css ? 'Custom CSS' : 'Default JavaScript'; ?>" <?php wp_readonly(!$allowed); ?>><?php echo esc_textarea($css ? $state['css'] : self::template_js($state)); ?></textarea>
+            <?php if ($allowed) { submit_button($css ? 'Save CSS' : 'Save configuration'); } else { echo '<p>Read-only for this account.</p>'; } ?>
+        </form>
+        <?php
+    }
+
+    private function integrations($state) {
+        $api = new CCLOAD_WP_Consent_API();
+        ?>
+        <h2>WP Consent API</h2>
+        <p><?php echo $api->is_wp_consent_api_active() ? 'Active. The default configuration controls the shared consent mode.' : 'Inactive. Mappings can be prepared now and will apply when WP Consent API is active.'; ?></p>
+        <p>Mappings are shared across profiles. Multiple categories can use the same destination. With the supplied callbacks the last mapped choice wins, so test mixed choices.</p>
+        <p class="description">Use consistent category names in all configurations. Remove obsolete mappings by choosing “Do not map”.</p>
+        <?php foreach (array_merge([self::template_js($state)], array_column($state['regions']['profiles'], 'js')) as $code) : ?>
+            <textarea hidden data-category-source><?php echo esc_textarea($code); ?></textarea>
+        <?php endforeach; ?>
+        <form method="post" action="options.php">
+            <?php settings_fields('ccload_mapping_group'); ?>
+            <table class="form-table"><tbody id="ccload-mappings"></tbody></table>
+            <label for="ccload-category">Additional category</label>
+            <input id="ccload-category" placeholder="analytics">
+            <button type="button" class="button" id="ccload-add">Add category</button>
+            <p role="status" id="ccload-feedback"></p>
+            <?php submit_button('Save mappings', 'primary', 'ccload-save-mapping', true, ['disabled' => 'disabled']); ?>
+        </form>
         <?php
     }
 
@@ -317,7 +305,11 @@ class CCLOAD_Admin_Page {
                 wp_die('You cannot edit regional configurations.', '', ['response' => 403]);
             }
             $error = CCLOAD_Region_Editor::save(wp_unslash($_POST));
-            $this->notice($error ?: 'Regional settings saved.', !$error);
+            if (!$error && isset($_POST['profile_action'])) {
+                wp_safe_redirect(self::url('profiles', ['saved' => 'profile']));
+                exit;
+            }
+            $this->notice($error ?: 'Location settings saved. Clear any page caches.', !$error);
             return;
         }
         if (isset($_POST['ccload_update_nonce'])) {
@@ -336,28 +328,25 @@ class CCLOAD_Admin_Page {
 
         if (isset($_POST['ccload_nonce'])) {
             check_admin_referer('ccload_save_files', 'ccload_nonce');
-            $can_js = $this->can_edit_js();
-            if (!$this->can_edit_css() || (!$can_js && (isset($_POST['ccload_config_js']) || isset($_POST['ccload_mode'])))) {
+            $key = $_POST['asset'] ?? '';
+            if (!in_array($key, ['css', 'js'], true) || !$this->can_edit_css() || ($key === 'js' && !$this->can_edit_js())) {
                 wp_die('You cannot edit these files.', '', ['response' => 403]);
             }
-            $mode = $_POST['ccload_mode'] ?? null;
-            if ($mode !== null && !in_array($mode, ['opt-in', 'opt-out'], true)) {
-                $this->notice('Invalid consent mode. No files were saved.', false);
+            $code = wp_unslash($_POST['code'] ?? null);
+            if (!is_string($code) || ($key === 'js' && strlen(trim($code)) <= 10)) {
+                $this->notice('Enter a complete configuration. The previous settings remain active.', false);
                 return;
             }
-            $changes = ['css' => wp_unslash($_POST['ccload_custom_css'] ?? null)];
-            if ($can_js) {
-                $changes['js'] = wp_unslash($_POST['ccload_config_js'] ?? null);
-                if ($mode !== null) {
-                    $changes['mode'] = $mode;
+            $changes = [$key => $code];
+            if ($key === 'js' && isset($_POST['ccload_mode'])) {
+                if (!in_array($_POST['ccload_mode'], ['opt-in', 'opt-out'], true)) {
+                    $this->notice('Invalid consent mode.', false);
+                    return;
                 }
-            }
-            if (!is_string($changes['css']) || ($can_js && !is_string($changes['js']))) {
-                $this->notice('Incomplete configuration. No files were saved.', false);
-                return;
+                $changes['mode'] = $_POST['ccload_mode'];
             }
             $error = CCLOAD_Storage::save($changes);
-            $this->notice($error ?: 'Files saved successfully.', !$error);
+            $this->notice($error ?: 'Changes saved. Clear any page caches.', !$error);
         }
     }
 

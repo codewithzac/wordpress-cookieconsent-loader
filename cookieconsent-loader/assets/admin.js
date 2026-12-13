@@ -1,4 +1,4 @@
-(function ($, settings) {
+(function (settings) {
     'use strict';
 
     // Read literal category definitions without evaluating editor contents.
@@ -39,39 +39,85 @@
         return tokens[i] === '}' ? names : [];
     }
 
-    $(function () {
-        const js = CodeMirror.fromTextArea(document.getElementById('ccload_config_js'), {
-            readOnly: !settings.editJS, lineNumbers: true, mode: 'javascript', gutters: ['CodeMirror-lint-markers'], lint: true
-        });
-        CodeMirror.fromTextArea(document.getElementById('ccload_custom_css'), {
-            readOnly: !settings.editCSS, lineNumbers: true, mode: 'css'
-        });
-
-        const table = $('#ccload-consent-api-mapping-table tbody');
-        const selections = Object.assign(Object.create(null), settings.mapping);
-        function refresh() {
-            const names = categories(js);
-            table.empty();
-            $('#ccload-save-mapping').prop('disabled', !names.length);
-            if (!names.length) {
-                const message = 'No editable categories found. Check the category names and object syntax.';
-                table.append($('<tr>').append($('<td>').attr('colspan', 2).text(message)));
-            }
-            for (const name of names) {
-                const select = $('<select>').attr({
-                    name: 'ccload_wp_consent_api_mapping[' + name + ']', 'aria-label': name
-                });
-                select.append(new Option('Do not map', ''));
-                for (const [value, label] of Object.entries(settings.categories)) {
-                    select.append(new Option(label, value));
-                }
-                select.val(selections[name] || '').on('change', function () {
-                    selections[name] = this.value;
-                });
-                table.append($('<tr>').append($('<th>').text(name), $('<td>').append(select)));
-            }
+    function init() {
+        const source = document.getElementById('ccload-source');
+        if (source) {
+            const update = () => document.querySelectorAll('#ccload [data-source]').forEach(node => {
+                node.hidden = !node.dataset.source.split(' ').includes(source.value);
+            });
+            source.addEventListener('change', update);
+            update();
         }
-        js.on('change', refresh);
-        refresh();
-    });
-})(jQuery, window.ccloadEditor);
+
+        const wp = window.wp || {};
+        const field = document.querySelector('#ccload [data-editor]');
+        if (field && settings.editor && wp.codeEditor) {
+            const options = settings.editor;
+            options.codemirror.readOnly = field.readOnly;
+            const editor = wp.codeEditor.initialize(field, options).codemirror;
+            editor.on('change', () => field.dispatchEvent(new Event('input', {bubbles: true})));
+        }
+
+        const table = document.getElementById('ccload-mappings');
+        if (table) {
+            const names = new Set(Object.keys(settings.mapping));
+            // Tokenise only. Never run administrator-authored code in wp-admin.
+            if (wp.CodeMirror && settings.editor) {
+                const parser = wp.CodeMirror(document.createElement('div'), {mode: 'javascript', readOnly: true});
+                document.querySelectorAll('[data-category-source]').forEach(node => {
+                    parser.setValue(node.value);
+                    categories(parser).forEach(name => names.add(name));
+                });
+            }
+            function add(name) {
+                const row = table.insertRow();
+                const heading = document.createElement('th');
+                heading.scope = 'row';
+                heading.textContent = name;
+                row.appendChild(heading);
+                const select = document.createElement('select');
+                select.name = 'ccload_wp_consent_api_mapping[' + name + ']';
+                select.setAttribute('aria-label', name);
+                select.add(new Option('Do not map', ''));
+                Object.entries(settings.categories).forEach(([value, label]) => select.add(new Option(label, value)));
+                if (Object.prototype.hasOwnProperty.call(settings.mapping, name)) select.value = settings.mapping[name];
+                row.insertCell().appendChild(select);
+                document.getElementById('ccload-save-mapping').disabled = false;
+                return select;
+            }
+            names.forEach(add);
+            const feedback = document.getElementById('ccload-feedback');
+            if (!names.size) feedback.textContent = 'Enter category names manually if automatic detection is unavailable.';
+            const input = document.getElementById('ccload-category');
+            document.getElementById('ccload-add').addEventListener('click', () => {
+                const name = input.value.trim();
+                if (!/^[A-Za-z0-9_.-]+$/.test(name) || names.has(name)) {
+                    feedback.textContent = 'Choose a unique category using letters, digits, dots, underscores or hyphens.';
+                    return;
+                }
+                names.add(name);
+                feedback.textContent = '';
+                input.value = '';
+                add(name).focus();
+            });
+            input.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    document.getElementById('ccload-add').click();
+                }
+            });
+        }
+        let dirty = false;
+        const panel = document.getElementById('ccload');
+        panel.addEventListener('input', () => { dirty = true; });
+        panel.addEventListener('submit', () => { dirty = false; });
+        window.addEventListener('beforeunload', event => {
+            if (dirty) {
+                event.preventDefault();
+                event.returnValue = '';
+            }
+        });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})(window.ccloadEditor);

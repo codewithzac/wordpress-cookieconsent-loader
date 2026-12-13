@@ -55,6 +55,9 @@ class CCLOAD_Regions {
         }
         $fallback = '';
         foreach ($profiles as $profile) {
+            if (!($profile['enabled'] ?? true)) {
+                continue;
+            }
             if (preg_match('/^[A-Z0-9]{1,3}$/D', $region) && in_array("$country-$region", $profile['codes'], true)) {
                 return $profile['id'];
             }

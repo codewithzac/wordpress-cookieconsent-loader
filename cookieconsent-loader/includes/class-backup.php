@@ -91,7 +91,7 @@ final class CCLOAD_Backup {
             }
             $regions['profiles'][$i] = [
                 'uuid' => $row['uuid'], 'codes' => implode(',', $row['codes']), 'js' => $row['js'],
-            ];
+            ] + array_intersect_key($row, ['name' => true, 'enabled' => true]);
         }
         $validated = CCLOAD_Region_Editor::validate($regions);
         if (is_string($validated)) {
@@ -134,7 +134,7 @@ final class CCLOAD_Backup {
         if ($error) {
             wp_die(esc_html($error), '', ['back_link' => true]);
         }
-        wp_safe_redirect(admin_url('options-general.php?page=ccload-admin&ccload_done=' . $operation));
+        wp_safe_redirect(admin_url('options-general.php?page=ccload-admin&tab=backup&ccload_done=' . $operation));
         exit;
     }
 }
