@@ -5,7 +5,7 @@ const read = path => require('fs').readFileSync(path, 'utf8');
 const cc = read(process.argv[2]);
 const wp = read(process.argv[3]);
 const assets = __dirname + '/../cookieconsent-loader/assets/';
-async function visit({failure = '', signal = true, profile = true, supported = true, enabled = true, preview = false, cookie = '', prior = '', active = true, fallback = 'optin', mode = 'opt-out'} = {}) {
+async function visit({gtm = false, failure = '', signal = true, profile = true, supported = true, enabled = true, preview = false, cookie = '', prior = '', active = true, fallback = 'optin', mode = 'opt-out'} = {}) {
     const {window: w} = new JSDOM('<div id="ccload-result"></div>', {runScripts:'dangerously', url:'https://test.example.org/'});
     const script = source => {
         const el = w.document.createElement('script');
@@ -39,12 +39,17 @@ async function visit({failure = '', signal = true, profile = true, supported = t
     w.ccloadConsent = {active, supported, preview, simulate:preview, gpc:{enabled,
         categories:{marketing:'deny', preferences:'allow', statistics:'unchanged'}}};
     script(read(assets + 'consent.js'));
-    script(read(assets + 'cookieconsent.config.dist.js').replace("mode: 'opt-in'", "mode: '" + mode + "'")
+    let config = read(assets + 'cookieconsent.config.dist.js');
+    if (gtm) {
+        config = config.replace(/^CookieConsent\.run\(ccConfig\);$/m, '')
+            .replace(/^\/\*$|^\*\/$/gm, '');
+    }
+    script(config.replace("mode: 'opt-in'", "mode: '" + mode + "'")
         .replace('respectGpc: false', 'respectGpc: ' + profile)
         .replace('CookieConsent.run(ccConfig)', 'window.done = CookieConsent.run(ccConfig)'));
     await w.done;
-    assert.equal(w.cookieConsentReady, true);
-    assert.equal(w.dataLayer.filter(item => item.event === "cookieconsent_ready").length, 1);
+    assert.equal(w.cookieConsentReady, gtm ? true : undefined);
+    assert.equal((w.dataLayer || []).filter(item => item.event === "cookieconsent_ready").length, gtm ? 1 : 0);
     await new Promise(resolve => setTimeout(resolve, 10));
     if (delayed) {
         assert.equal(events.length, 0);
@@ -105,7 +110,7 @@ async function visit({failure = '', signal = true, profile = true, supported = t
             }
         }
     }
-    const w = await visit();
+    const w = await visit({gtm: true});
     w.ccload_consent_api_mapping = {necessary:'functional', analytics:'statistics', marketing:'marketing'};
     assert.match(w.document.cookie, /wp_marketing=deny/);
     assert.match(w.document.cookie, /wp_preferences=allow/);

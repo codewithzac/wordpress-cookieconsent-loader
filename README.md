@@ -136,4 +136,9 @@ Integrations lists saved GPC actions without a matching WP destination. This is 
 
 ## GTM readiness notification
 
-The bundled example sets `window.cookieConsentReady` and pushes `cookieconsent_ready` when CookieConsent finishes its run. This is independent of WP Consent API synchronisation. Existing saved configurations are unchanged. For the updated GTM template, replace the final run call in each active profile with the final block from [the example](cookieconsent-loader/assets/cookieconsent.config.dist.js). Run CookieConsent only once per page.
+Choose one startup option in each active profile. The [bundled configuration](cookieconsent-loader/assets/cookieconsent.config.dist.js) uses Option 1 by default.
+
+- **Option 1** runs CookieConsent without setting a readiness flag or sending a readiness event.
+- **Option 2** supports the updated GTM Consent for CookieConsent template. Comment out the single run call in Option 1 and remove the surrounding `/*` and `*/` lines from Option 2. It sets `window.cookieConsentReady` and pushes `cookieconsent_ready` after initialisation.
+
+Both options keep WP Consent API synchronisation and the existing `onFirstConsent` and `onChange` dataLayer events. Saved configurations are unchanged. If you already use the GTM startup block, keep it as your only run call.

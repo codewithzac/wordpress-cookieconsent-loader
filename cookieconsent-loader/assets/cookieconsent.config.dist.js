@@ -119,10 +119,18 @@ function updateWPConsent(detail) {
 // [Optional] load custom CSS
 // document.body.classList.add('cc--custom');
 
-// Load CookieConsent
+// Load CookieConsent using ONE option only.
+
+// Option 1 (default) — Start without a GTM readiness event.
+CookieConsent.run(ccConfig);
+
+// Option 2 — Start with the GTM Consent for CookieConsent template.
+// Comment out Option 1 and remove the /* and */ lines below.
+/*
 CookieConsent.run(ccConfig).then(function (result) {
   if (result === false) return;
   window.cookieConsentReady = true;
   window.dataLayer = window.dataLayer || [];
   window.dataLayer.push({ event: 'cookieconsent_ready' });
 });
+*/
