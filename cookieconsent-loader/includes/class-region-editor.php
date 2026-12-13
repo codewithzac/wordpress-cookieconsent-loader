@@ -10,7 +10,7 @@ class CCLOAD_Region_Editor {
     public static function location($settings, $allowed) {
         ?>
         <h2>Location source</h2>
-        <p>Select one source. The loader uses the subdivision first, then the country and finally the default configuration.</p>
+        <p>Select one source. The loader checks country-qualified subdivisions first, then subdivision, country and finally the default configuration.</p>
         <form method="post">
             <fieldset <?php disabled(!$allowed); ?>>
                 <?php self::fields($settings); ?>
@@ -26,7 +26,7 @@ class CCLOAD_Region_Editor {
                 <p data-source="cloudfront cloudflare">Only trust these headers if your proxy strips client-supplied values and direct origin access is restricted.</p>
                 <p data-source="filter">Return an array with country and region keys from the <code>ccload_location</code> WordPress filter. It runs during the selector request.</p>
                 <p data-source="javascript">For <code>window.visitor.geo.country</code> enter <code>visitor</code> and <code>geo.country</code>. The browser waits up to 500 ms.</p>
-                <p data-source="cookie">Enter the names of existing cookies sent to the selector URL. Each cookie must contain a single location code.</p>
+                <p data-source="cookie">Enter the names of existing cookies sent to the selector URL. Each cookie must contain a single name or code.</p>
                 <?php foreach (['object' => 'Global object', 'country' => 'Country', 'region' => 'Subdivision (optional)'] as $key => $label) : ?>
                     <p data-source="<?php echo $key === 'object' ? 'javascript' : 'javascript cookie'; ?>">
                         <label><?php echo esc_html($label); ?><br>
@@ -73,7 +73,10 @@ class CCLOAD_Region_Editor {
                 <?php self::fields($settings); ?>
                 <input type="hidden" name="profile_id" value="<?php echo $new ? '' : esc_attr($key); ?>">
                 <p><label>Profile name<br><input class="regular-text" name="profile[name]" maxlength="100" required value="<?php echo esc_attr($values['name']); ?>"></label></p>
-                <p><label>Country or subdivision codes<br><input class="regular-text" name="profile[codes]" required placeholder="AU, NZ, US-CA" value="<?php echo esc_attr($values['codes']); ?>"></label></p>
+                <p><label for="ccload-locations">Countries or subdivisions</label></p>
+                <textarea id="ccload-locations" class="large-text" rows="3" name="profile[codes]" required aria-describedby="ccload-location-help ccload-location-warning" placeholder="AU, New Zealand, California, New Hampshire, US-TX"><?php echo esc_textarea($values['codes']); ?></textarea>
+                <p class="description" id="ccload-location-help">Enter the country or subdivision names or codes returned by your geolocation service, separated by commas. Matching is case-insensitive. Use AU-Victoria to limit Victoria to Australia when the country value is AU.</p>
+                <div class="notice notice-warning inline" id="ccload-location-warning"><p><strong>Check your provider’s values.</strong> The loader does not translate names into codes. CA could match Canada or California. You are responsible for verifying that these values match the visitors you intend to reach.</p></div>
                 <p><label><input type="checkbox" name="profile[enabled]" value="1" <?php checked($values['enabled']); ?>> Enabled</label></p>
                 <label for="ccload-code">Configuration JavaScript</label>
                 <p class="description">Save a complete CookieConsent configuration. CSS is shared. When WP Consent API is active, the default mode and category mappings apply to every profile.</p>
@@ -195,14 +198,27 @@ class CCLOAD_Region_Editor {
             if (trim($row['codes']) === '' && trim($row['js']) === '') {
                 continue;
             }
-            $codes = array_map('trim', explode(',', strtoupper($row['codes'])));
-            foreach ($codes as $code) {
-                if (!preg_match('/^[A-Z]{2}(?:-[A-Z0-9]{1,3})?$/D', $code) || isset($used[$code])
-                    || in_array(substr($code, 0, 2), ['XX', 'ZZ'], true)) {
-                    return 'Use unique location codes such as AU, US or US-CA.';
+            $codes = [];
+            foreach (explode(',', $row['codes']) as $raw) {
+                if (preg_match('/^\s*$/u', $raw)) {
+                    continue;
                 }
-                $used[$code] = true;
+                $value = CCLOAD_Regions::location_value($raw);
+                if ($value === '') {
+                    return 'Invalid location value. Use plain names or codes up to 1,024 bytes each.';
+                }
+                if (CCLOAD_Regions::contains($codes, $value)) {
+                    continue;
+                }
+                if (CCLOAD_Regions::contains($used, $value)) {
+                    return sprintf('“%s” is assigned to more than one profile. Assign it to one profile only.', $value);
+                }
+                $codes[] = $value;
             }
+            if (!$codes) {
+                return 'Enter at least one country or subdivision name or code.';
+            }
+            $used = array_merge($used, $codes);
             if (strlen(trim($row['js'])) <= 10) {
                 return 'Each profile needs a complete JavaScript configuration.';
             }

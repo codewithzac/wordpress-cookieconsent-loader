@@ -1,9 +1,9 @@
 # wordpress-cookieconsent-loader
 A Wordpress plugin to load CookieConsent by Orest Bida.
 
-## 0.4.0-rc.1 · release candidate
+## 0.4.0-rc.2 · release candidate
 
-Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from 0.4.0-alpha.1? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
+Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from an earlier 0.4.0 build? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
 
 ### Settings → CookieConsent
 

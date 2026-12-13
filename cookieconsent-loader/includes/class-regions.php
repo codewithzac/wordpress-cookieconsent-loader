@@ -28,9 +28,9 @@ class CCLOAD_Regions {
     private static function location($settings, $request) {
         switch ($settings['source']) {
             case 'cloudflare':
-                return [$_SERVER['HTTP_CF_IPCOUNTRY'] ?? '', $_SERVER['HTTP_CF_REGION_CODE'] ?? ''];
+                return wp_unslash([$_SERVER['HTTP_CF_IPCOUNTRY'] ?? '', $_SERVER['HTTP_CF_REGION_CODE'] ?? '']);
             case 'cloudfront':
-                return [$_SERVER['HTTP_CLOUDFRONT_VIEWER_COUNTRY'] ?? '', $_SERVER['HTTP_CLOUDFRONT_VIEWER_COUNTRY_REGION'] ?? ''];
+                return wp_unslash([$_SERVER['HTTP_CLOUDFRONT_VIEWER_COUNTRY'] ?? '', $_SERVER['HTTP_CLOUDFRONT_VIEWER_COUNTRY_REGION'] ?? '']);
             case 'filter':
                 $value = apply_filters('ccload_location', ['country' => '', 'region' => '']);
                 return [$value['country'] ?? '', $value['region'] ?? ''];
@@ -38,34 +38,55 @@ class CCLOAD_Regions {
                 $value = $request->get_json_params();
                 return [$value['country'] ?? '', $value['region'] ?? ''];
             case 'cookie':
-                return [$_COOKIE[$settings['country']] ?? '', $_COOKIE[$settings['region']] ?? ''];
+                return wp_unslash([$_COOKIE[$settings['country']] ?? '', $_COOKIE[$settings['region']] ?? '']);
             default:
                 return ['', ''];
         }
     }
 
-    public static function match_profile($profiles, $country, $region) {
-        $country = is_string($country) ? strtoupper(trim($country)) : '';
-        $region = is_string($region) ? strtoupper(trim($region)) : '';
-        if (!preg_match('/^[A-Z]{2}$/D', $country) || in_array($country, ['XX', 'ZZ'], true)) {
+    // Commas separate values in the editor. Location text never forms an asset path.
+    public static function location_value($value) {
+        if (!is_string($value) && !is_int($value)) {
             return '';
         }
-        if (strpos($region, $country . '-') === 0) {
-            $region = substr($region, 3);
+        $value = preg_replace('/^\s+|\s+$/u', '', (string) $value);
+        if ($value === null || strlen($value) > 1024 || preg_match('/[,\p{Cc}<>]|(?:^|[\\\\\/])\.\.(?:[\\\\\/]|$)/u', $value)) {
+            return '';
         }
-        $fallback = '';
-        foreach ($profiles as $profile) {
-            if (!($profile['enabled'] ?? true)) {
+        return $value;
+    }
+
+    // Unicode-aware literal matching, including hosts without mbstring.
+    public static function contains($values, $needle) {
+        $pattern = '~\\A' . preg_quote($needle, '~') . '\\z~iu';
+        foreach ($values as $value) {
+            if (preg_match($pattern, $value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static function match_profile($profiles, $country, $region) {
+        $country = self::location_value($country);
+        $region = self::location_value($region);
+        $candidates = [];
+        if ($country !== '' && $region !== '' && !preg_match('~^' . preg_quote($country, '~') . '-~iu', $region)) {
+            $candidates[] = $country . '-' . $region;
+        }
+        $candidates[] = $region;
+        $candidates[] = $country;
+        foreach ($candidates as $value) {
+            if ($value === '') {
                 continue;
             }
-            if (preg_match('/^[A-Z0-9]{1,3}$/D', $region) && in_array("$country-$region", $profile['codes'], true)) {
-                return $profile['id'];
-            }
-            if (in_array($country, $profile['codes'], true)) {
-                $fallback = $profile['id'];
+            foreach ($profiles as $profile) {
+                if (($profile['enabled'] ?? true) && self::contains($profile['codes'], $value)) {
+                    return $profile['id'];
+                }
             }
         }
-        return $fallback;
+        return '';
     }
 
     public static function path($id) {

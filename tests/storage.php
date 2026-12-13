@@ -115,5 +115,6 @@ $readonly = ob_get_clean();
 check_storage(strpos($readonly, 'readonly=') !== false && strpos($readonly, 'ccload_nonce') === false &&
     strpos($readonly, 'tab=backup') === false, 'settings-only user cannot edit code or see backups');
 wp_set_current_user(1);
+require __DIR__ . '/locations.php';
 deactivate_plugins($plugin);
 check_storage(!is_plugin_active($plugin) && CCLOAD_Storage::read() === $state, 'deactivate preserves state');

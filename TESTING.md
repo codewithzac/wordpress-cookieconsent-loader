@@ -1,8 +1,8 @@
-# CookieConsent Loader 0.4.0-rc.1 review
+# CookieConsent Loader 0.4.0-rc.2 review
 
 Build both packages with `python3 build.py`. With the npm package `@wp-playground/cli` installed and wp-playground-cli on PATH, run `python3 tests/run-storage.py`. The tests use disposable sites. Follow the README migration instructions for any existing site.
 
-1. Upload the branch's cookieconsent-loader.zip through WordPress. Check that the plugin version is 0.4.0-rc.1 and the missing library notice appears on a clean install.
+1. Upload the branch's cookieconsent-loader.zip through WordPress. Check that the plugin version is 0.4.0-rc.2 and the missing library notice appears on a clean install.
 2. Select a CookieConsent release and install it. Save the default configuration and confirm the banner appears in a fresh private window. Verify the library URLs use the selected version and the configuration URL contains a content hash.
 3. Enable WP Consent API. Limit display to administrators, map analytics to statistics and save the mapping. Reload and check the display restriction. Change the restriction and confirm the mapping survives. Check both a logged-in administrator and a logged-out visitor with page caching disabled.
 4. On Integrations, map two categories to the same destination and save. Verify both persist. Turn off syntax highlighting in your user profile. Verify plain text editing and manual category entry work. Turn highlighting back on.
@@ -34,3 +34,5 @@ Build both packages with `python3 build.py`. With the npm package `@wp-playgroun
 - Edit one profile in two tabs. Save the first, then try to save the second. Confirm a stale edit is rejected.
 - Export a backup containing disabled profiles and many-to-one mappings. Change the settings, restore the backup and check each tab.
 - Remove a generated profile file. Request a new page and verify recovery. Alter its contents on staging and run Verify and rebuild assets to repair it.
+
+Run `node tests/locations.cjs` to check JavaScript field selection. The storage suite also checks full names and matching priority for every source.

@@ -15,17 +15,24 @@
         }
     }
 
+    function locationValue(value) {
+        if (Number.isSafeInteger(value)) return String(value);
+        if (typeof value !== 'string') return '';
+        const text = value.trim();
+        return /[,<>\u0000-\u001f\u007f-\u009f]/.test(text) || new TextEncoder().encode(text).length > 1024 ? '' : text;
+    }
+
     async function locationFields(paths) {
         if (!paths) return {};
         const deadline = Date.now() + 500;
         let fields;
         do {
             const data = read(window, paths.object);
-            const country = read(data, paths.country);
-            const region = read(data, paths.region);
+            const country = locationValue(read(data, paths.country));
+            const region = locationValue(read(data, paths.region));
             fields = {};
-            if (typeof country === 'string' && /^[a-z]{2}$/i.test(country.trim())) fields.country = country.trim();
-            if (typeof region === 'string' && /^([a-z]{2}-)?[a-z0-9]{1,3}$/i.test(region.trim())) fields.region = region.trim();
+            if (country) fields.country = country;
+            if (region) fields.region = region;
             if (fields.country && (!paths.region || fields.region)) break;
             await new Promise(resolve => setTimeout(resolve, 25));
         } while (Date.now() < deadline);
