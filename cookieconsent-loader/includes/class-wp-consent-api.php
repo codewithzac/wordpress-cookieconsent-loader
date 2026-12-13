@@ -36,6 +36,8 @@ class CCLOAD_WP_Consent_API {
         <p>Requires WP Consent API and CookieConsent 3.2.0 or later. Set
         <a href="https://cookieconsent.orestbida.com/reference/configuration-reference.html#respectgpc"><code>respectGpc: true</code></a>
         in each configuration that should honour GPC. A valid visitor choice takes priority.</p>
+        <p><strong>Leave unchanged</strong> keeps any existing WP category choice. Without a stored choice,
+        WP Consent API denies the category in opt-in mode and allows it in opt-out mode. Choose Deny to request a denial in both modes.</p>
         <p>These settings affect WordPress only. WP Consent API cookies can persist after the browser signal disappears. Map categories above so later choices can update them.</p>
         <?php if ($unmapped) : ?>
             <div class="notice notice-info inline"><p><strong>Unmapped GPC categories</strong> — <?php echo esc_html(implode(', ', $unmapped)); ?></p>

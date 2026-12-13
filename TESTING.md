@@ -12,7 +12,7 @@ Build both packages with `python3 build.py`. With the npm package `@wp-playgroun
 
 ## Security regression checks
 
-- Compare a full administrator with an account limited to managing options. Only the former should have library and file editing controls. With file editing disabled, confirm display and mapping settings remain usable. Check that a CSS-only editor cannot change JS or consent mode.
+- Compare a full administrator with an account limited to managing options. Only the former should have library and file editing controls. With file editing disabled, confirm display and mapping settings remain usable. Check that a CSS-only editor cannot edit configuration JavaScript. The initial PHP fallback requires manage_options and a valid form nonce.
 - Confirm activation is refused on a disposable Multisite installation.
 - Install a release, then simulate missing GitHub metadata and changed CDN bytes separately. Check that each failure preserves both installed files and the recorded version.
 - With WP Consent API enabled, set the default configuration to opt-in and a regional script to opt-out. Check both profiles with GPC on and off. Repeat with both initial PHP fallback settings. PHP should retain the selected fallback. Browser diagnostics should show optin or optout matching the loaded script. Confirm the mode event fires once, after any GPC updates. Repeat with WP Consent API disabled.
@@ -66,3 +66,20 @@ For the JavaScript integration test install jsdom separately and run `node tests
 The storage suite mocks GitHub and CDN responses and blocks individual database writes. It checks first-install cleanup, reinstalling the same release, rollback of both files and metadata, changed CSS detection and a successful retry.
 
 On staging, use **Verify and rebuild assets** before reinstalling an older installation. Confirm it explains the missing hashes. Reinstall the selected library once and repeat verification. No library download should occur during verification.
+
+
+## rc.6 consent regression checks
+
+Run `node tests/diagnostics.cjs`, `node tests/locations.cjs` and the jsdom integration test above. Repeat with CookieConsent 3.2.0 and 3.3.1. The integration test checks both PHP fallbacks, both profile modes and three prior cookie states for Leave unchanged. It also checks an explicit choice after GPC.
+
+### Known failure cases to retest before release
+
+Append `--failure-cases` to the jsdom integration test command. It exits with status 1 if either failure case allows Marketing.
+
+In an isolated browser fixture use an opt-in PHP fallback, an opt-out profile with respectGpc enabled, no previous decision, browser GPC on and Marketing set to Deny. Use a normal page because preview skips GPC writes. Observe the mode event, WP category cookie and `wp_has_consent('marketing')`.
+
+1. Control — load WP Consent API before CookieConsent and permit cookies. Expect a denial by the time the mode event fires.
+2. Late API — delay the WP Consent API script until after DOMContentLoaded and CookieConsent initialisation. Check again when the API becomes available.
+3. Unavailable storage — load the API normally and simulate cookie writes being silently discarded. Check the effective category result even if the setter returns normally.
+
+In rc.6 cases 2 and 3 returned true for Marketing in jsdom with WP Consent API 2.1.0. The acceptance criterion is that a failed denial must not turn into an implicit grant. Also confirm that an existing explicit visitor decision still wins.

@@ -1,9 +1,19 @@
-# wordpress-cookieconsent-loader
-A Wordpress plugin to load CookieConsent by Orest Bida.
+# CookieConsent Loader for WordPress
+
+Load [CookieConsent by Orest Bida](https://cookieconsent.orestbida.com/) with a default configuration, optional regional profiles and optional WP Consent API synchronisation.
 
 ## 0.5.0-rc.6 · release candidate
 
 Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from an earlier 0.4.0 build? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
+
+### New installation
+
+1. Download [cookieconsent-loader.zip](cookieconsent-loader.zip) using GitHub’s download button. In WordPress go to **Plugins → Add New Plugin → Upload Plugin**, select the ZIP, install and activate it.
+2. Open **Settings → CookieConsent → General**. Choose a CookieConsent version and click **Install selected release**. The ZIP excludes the upstream JS and CSS. WordPress downloads the selected files from jsDelivr and serves verified copies locally.
+3. Open **Default configuration**. Review the [configuration options](https://cookieconsent.orestbida.com/reference/configuration-reference.html), customise the template and save it at least once. To reset it, copy the [bundled template](cookieconsent-loader/assets/cookieconsent.config.dist.js) into the editor. Custom CSS under **Appearance** is optional.
+4. Check the audience under **General**. All visitors are included by default. On staging, test the default and regional profiles, clear caches and confirm the results in a fresh logged-out session.
+
+The template sends first consent and later changes to the GTM data layer and updates mapped categories when [WP Consent API](https://wordpress.org/plugins/wp-consent-api/) is active. These integrations are optional. Changes in WordPress do not update CookieConsent.
 
 ### Settings → CookieConsent
 
@@ -12,9 +22,9 @@ Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Up
 | General | Install a verified release and choose the audience. |
 | Default configuration | Edit the fallback configuration, including its CookieConsent mode. |
 | Regional profiles | Add, edit, duplicate, disable or delete a profile. |
-| Geolocation | Select one of the four location sources. |
+| Geolocation | Use Cloudflare, CloudFront, a WordPress filter, a JavaScript object or cookies. |
 | Appearance | Edit shared CSS without changing JavaScript. |
-| Integrations | Map categories from saved configurations, including many-to-one mappings. |
+| Integrations | Set the initial PHP fallback, map categories and configure GPC actions. |
 | Diagnostics | Inspect actual location or test a one-page location override and predict GPC updates. |
 | Backup & recovery | Export or restore trusted JSON, or verify generated assets. |
 
@@ -35,49 +45,6 @@ Missing generated files are recreated on subsequent loads. Use **Verify and rebu
 
 **Export JSON** includes display settings, mapping, GPC settings, PHP fallback, profiles, CSS and the preferred library version. Only restore backups from trusted sources. Imports replace configuration and can publish executable JS. Restoring never downloads the library or changes its installed version. Select the desired release separately. The configuration snapshot is limited to 4 MiB in JSON form, with an 8 MiB file upload ceiling subject to host limits.
 
-## Introduction
-This plugin is designed to make it very easy to integrate [CookieConsent by Orest Bida](https://cookieconsent.orestbida.com/) into a Wordpress website.
-
-## Download Plugin ZIP
-- Click the **cookieconsent-loader.zip** file above, or navigate to [cookieconsent-loader.zip](cookieconsent-loader.zip)
-- Click the download button at the top-right (next to the pencil icon)
-
-## Installation
-1. Go to your Wordpress site, log in as Admin
-2. Go to the **Plugins** > **Add New Plugin** section
-3. Click the **Upload Plugin** button
-4. Select the `cookieconsent-loader.zip` file per above
-
-## Configuration
-There are three steps to configure the plugin. In Wordpress Admin, go to **Settings** > **CookieConsent**, then..:
-
-### 1. Download CookieConsent files
-This plugin is distributed *without* the CookieConsent JS and CSS files. Select the version you want to use from the dropdown, and click the **Install selected release** button. This downloads the `cookieconsent.umd.js` and `cookieconsent.css` files for the selected release from jsDelivr using the GitHub release tag you select, and serves them from your webserver.
-
-> [!WARNING]
-> See [JavaScript optimisation and runtime checks](#javascript-optimisation-and-runtime-checks) before testing a cached page.
-
-### 2. Choose Display options
-Choose who sees the CookieConsent banner. By default, the banner is displayed to all users. While you are refining what the banner looks like, you may want to limit it to specific (logged in) users. Once ready to publish, you can set this back to all users. After making a selection, click the **Save display settings** button.
-
-### 3. Create Configuration files
-A boilerplate Configuration JS file is included to get you up and running quickly, however this file has to be saved at least once before it will load. There are a huge number of [configuration options](https://cookieconsent.orestbida.com/reference/configuration-reference.html) available; you should try them out to see what works for you!
-
-To reset, copy the bundled assets/cookieconsent.config.dist.js template into the editor and save.
-
-The Custom CSS box can be left empty, *unless* you want to customise the colours etc.. You can find examples of custom CSS in the [CookieConsent Playground](https://playground.cookieconsent.orestbida.com/) - scroll to the Themes section.
-
-### 4. Optional integrations
-This plugin optionally integrates with Google Tag Manager and the WP Consent API. There are additional recommended plugins to enable these features in Wordpress:
-* [GTM4WP](https://gtm4wp.com/)
-* [WP Consent API](https://wpconsentapi.org/)
-
-To integrate the consent banner with these services, the boilerplate configuration contains two callback functions that trigger: a) when the user first saves their consent preferences, and b) on every consent change.
-
-If you are using Google Tag Manager to load analytics and marketing pixels, there are two `dataLayer.push()` commands in these callback functions that will help with integrating consent signals in your GTM container.
-
-If you are using the WP Consent API to send consent signals to WP Consent API-aware Wordpress plugins (among others: Google Site Kit, WooCommerce, WP Statistics), there are two `updateWPConsent()` commands that will help with integrating consent signals in Wordpress. Note that this integration does *not* enable bi-directional sync of consent signals; the plugin assumes it is the only thing setting consent. 
-
 ## Permissions and consent behaviour
 
 This build supports single-site WordPress only. Multisite activation is blocked and existing network installations remain inactive because the generated files are shared.
@@ -88,7 +55,7 @@ On each requested install the loader checks the Git blob IDs for both CDN files 
 
 **Backup & recovery → Verify and rebuild assets** also checks the installed library against its saved hashes without contacting GitHub. A mismatch requires a manual reinstall. For installations predating rc.4, reselect the release once to establish verified hashes. There is no periodic integrity scan.
 
-**Upgrading with WP Consent API active** — Review the JavaScript in every profile and the default configuration before deploying rc.5. The old global override is ignored, including on backup restore. An existing script specifying `opt-out` now takes effect even if the old selector was set to opt-in. Saved scripts are left intact. Keep a pre-upgrade backup for rollback and clear all page and script caches.
+**Upgrading with WP Consent API active** — Review the JavaScript in every profile and the default configuration when upgrading from rc.4 or earlier. The old global override is ignored, including on backup restore. An existing script specifying `opt-out` now takes effect even if the old selector was set to opt-in. Saved scripts are left intact. Keep a pre-upgrade backup for rollback and clear all page and script caches.
 
 **Integrations → Initial PHP fallback** controls the server-side WP Consent API mode and the initial browser fallback. The default is Opt-in. Selecting Opt-out can allow processing before the browser resolves a region or applies GPC. If required files are missing, the loader requests opt-in. Older backups without this setting restore Opt-in. The old global override is ignored.
 
@@ -109,6 +76,24 @@ Install CookieConsent 3.2.0 or later. Set [respectGpc](https://cookieconsent.ore
 Under **Integrations → Global Privacy Control**, enable synchronisation and choose Deny, Allow or Leave unchanged per WP category. Synchronisation starts off and all five choices default to Deny. A library downgrade suspends synchronisation and retains the settings. A pre-0.5 JSON restore resets these settings to their defaults.
 
 Once the loaded configuration finishes initialising, a valid CookieConsent choice takes priority. Otherwise, if both GPC settings are enabled and the browser sends a true GPC signal, the loader sends the configured values through WP Consent API, skipping unchanged categories. Without an applicable signal, the usual consent mode applies. Review which categories should be allowed for your site and jurisdictions.
+
+#### What does Leave unchanged do?
+
+**Leave unchanged** skips the WordPress update for that category. It preserves an existing WP category cookie. With no cookie, the effective browser mode determines what `wp_has_consent()` returns after initialisation.
+
+| GPC action | Opt-in profile | Opt-out profile |
+| --- | --- | --- |
+| Deny, successfully saved | Denied | Denied |
+| Allow, successfully saved | Allowed | Allowed |
+| Leave unchanged, no category cookie | Denied | Allowed |
+| Leave unchanged, existing Allow | Allowed | Allowed |
+| Leave unchanged, existing Deny | Denied | Denied |
+
+For example, a visitor with GPC enabled and no previous choice loads an opt-out profile. If the GPC actions deny Functional, Statistics and Marketing and leave Preferences and Statistics (Anonymous) unchanged, WordPress allows the latter two. This can happen even when the initial PHP fallback is opt-in. Compare `window.wp_fallback_consent_type` with `window.wp_consent_type` after the profile loads.
+
+GPC actions are independent of the ordinary mappings. A later explicit choice updates mapped categories through the supplied callbacks. Unmapped categories can retain a previous GPC value.
+
+> **Testing rc.6** — Verify actual category results on a normal page. If the WP Consent API script loads too late or the browser drops category cookie writes, an opt-out profile can allow a category configured as Deny. The Diagnostics preview predicts writes and cannot confirm persistence.
 
 WP Consent API can retain its category cookies after GPC disappears or the visitor moves regions. The loader does not automatically reverse them or create a separate decision cookie. Map categories that later explicit choices should update. Browser updates cannot prevent earlier server processing or tags that have already run.
 
