@@ -98,7 +98,7 @@ class CCLOAD_GitHub_Updater {
             if (!hash_equals($blobs[$name], $actual)) {
                 return new WP_Error('integrity', "Verification of $name against GitHub failed. No files were changed.");
             }
-            $files[] = $body;
+            $files[$name] = $body;
         }
 
         // Serialize installation and version updates, without locking during network requests.
@@ -107,54 +107,127 @@ class CCLOAD_GitHub_Updater {
             return new WP_Error('lock', 'Unable to lock the updater. Please retry.');
         }
         try {
-            $result = $this->install_pair($files[0], $files[1]);
-            if (is_wp_error($result)) {
-                return $result;
-            }
-            delete_option('ccload_preferred_version');
-            update_option('ccload_cookieconsent_version', $version);
-            update_option('ccload_cookieconsent_last_updated', current_time('timestamp', true));
-            return true;
+            return $this->install_pair($files, $version);
         } finally {
             fclose($lock);
         }
     }
 
-    private function install_pair($js, $css) {
-        $script = $this->assets_dir . 'cookieconsent.umd.js';
-        $style = $this->assets_dir . 'cookieconsent.css';
-        $new_js = CCLOAD_Asset_Writer::stage($script, $js);
-        $new_css = CCLOAD_Asset_Writer::stage($style, $css);
-        $backup = false;
-        $error = new WP_Error('write', 'Could not install CookieConsent. Check available space and asset directory permissions.');
+    const MANIFEST = 'ccload_library_manifest';
+
+    private static function matches($dir, $hashes) {
+        foreach (['cookieconsent.umd.js', 'cookieconsent.css'] as $name) {
+            $path = $dir . $name;
+            if (!is_file($path) || !is_readable($path) || !isset($hashes[$name]) ||
+                hash_file('sha256', $path) !== $hashes[$name]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // No network requests or automatic downloads during manual verification.
+    public static function verify_library() {
+        $lock = CCLOAD_Storage::lock();
+        if (!$lock) {
+            return 'Library verification could not obtain the lock. Retry later.';
+        }
         try {
-            if (!$new_js || !$new_css) {
-                return $error;
+            $manifest = get_option(self::MANIFEST);
+            if (!$manifest) {
+                return 'Generated assets checked. No library hashes recorded. Install or reselect a release to enable library verification.';
             }
-            if (file_exists($script)) {
-                $old = @file_get_contents($script);
-                if ($old === false || !($backup = CCLOAD_Asset_Writer::stage($script, $old))) {
-                    return $error;
-                }
+            if (($manifest['version'] ?? '') !== get_option('ccload_cookieconsent_version') ||
+                !self::matches(CCLOAD_ASSETS_DIR, $manifest['hashes'] ?? [])) {
+                return 'CookieConsent library verification failed. Reinstall the intended release and clear caches.';
             }
-            if (!@rename($new_js, $script)) {
-                return $error;
-            }
-            if (!@rename($new_css, $style)) {
-                $restored = $backup ? @rename($backup, $script) : @unlink($script);
-                if (!$restored) {
-                    $backup = false; // Preserve any recovery copy.
-                    return new WP_Error('rollback', 'Could not restore the previous JavaScript. Reinstall the library before use.');
-                }
-                return $error;
-            }
-            return true;
+            return '';
         } finally {
-            foreach ([$new_js, $new_css, $backup] as $temp) {
+            fclose($lock);
+        }
+    }
+
+    // WordPress also returns false for an unchanged option. Check the resulting value.
+    private static function store($key, $value) {
+        if ($value === null) {
+            delete_option($key);
+        } else {
+            update_option($key, $value, false);
+        }
+        $actual = get_option($key, null);
+        return $actual === $value || (is_int($value) && $actual === (string) $value);
+    }
+
+    private function install_pair($files, $version) {
+        $hashes = [];
+        $staged = [];
+        $backups = [];
+        $changed = [];
+        $prior = [];
+        $committed = false;
+        $restored = true;
+        try {
+            foreach ($files as $name => $body) {
+                $path = $this->assets_dir . $name;
+                $hashes[$name] = hash('sha256', $body);
+                $staged[$path] = CCLOAD_Asset_Writer::stage($path, $body);
+                if (!$staged[$path]) {
+                    return new WP_Error('stage', 'Cannot stage the library. Check available space and uploads permissions.');
+                }
+                if (file_exists($path)) {
+                    $old = @file_get_contents($path);
+                    if ($old === false || !($backups[$path] = CCLOAD_Asset_Writer::stage($path, $old))) {
+                        return new WP_Error('backup', 'Cannot back up the current library. No files changed.');
+                    }
+                }
+            }
+            foreach ($staged as $path => $temp) {
+                if (!@rename($temp, $path)) {
+                    break;
+                }
+                $changed[] = $path;
+            }
+            if (count($changed) === count($files) && self::matches($this->assets_dir, $hashes)) {
+                $metadata = [
+                    self::MANIFEST => ['version' => $version, 'hashes' => $hashes],
+                    'ccload_cookieconsent_last_updated' => time(),
+                    'ccload_cookieconsent_version' => $version,
+                    'ccload_preferred_version' => null,
+                ];
+                $saved = true;
+                foreach ($metadata as $key => $value) {
+                    $prior[$key] = get_option($key, null);
+                    if (!self::store($key, $value)) {
+                        $saved = false;
+                        break;
+                    }
+                }
+                $committed = $saved;
+            }
+        } finally {
+            if (!$committed) {
+                foreach (array_reverse($changed) as $path) {
+                    $ok = isset($backups[$path]) ? @rename($backups[$path], $path) : @unlink($path);
+                    if (!$ok) {
+                        unset($backups[$path]); // Retain the recovery copy on disk.
+                        $restored = false;
+                    }
+                }
+                foreach (array_reverse($prior, true) as $key => $value) {
+                    if (!self::store($key, $value)) {
+                        $restored = false;
+                    }
+                }
+            }
+            foreach (array_merge(array_values($staged), array_values($backups)) as $temp) {
                 if ($temp && file_exists($temp)) {
                     @unlink($temp);
                 }
             }
         }
+        if (!$restored) {
+            return new WP_Error('rollback', 'Library rollback incomplete. Reinstall the intended release before use and clear caches.');
+        }
+        return $committed ? true : new WP_Error('install', 'Could not verify library files or save installation details. Previous installation restored.');
     }
 }

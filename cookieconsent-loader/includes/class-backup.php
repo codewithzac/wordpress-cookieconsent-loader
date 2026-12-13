@@ -23,8 +23,11 @@ final class CCLOAD_Backup {
 
     public static function render() {
         $done = $_GET['ccload_done'] ?? '';
-        if ($done === 'repair' || $done === 'import') {
-            $message = $done === 'repair' ? 'Generated assets verified and repaired.' : 'Configuration restored. Clear page caches and confirm the installed library version.';
+        if (in_array($done, ['repair', 'generated', 'import'], true)) {
+            $message = $done === 'repair' ? 'Generated assets checked and rebuilt where necessary. Library files verified.' : 'Configuration restored. Clear page caches and confirm the installed library version.';
+            if ($done === 'generated') {
+                $message = 'Generated assets checked. Library verification skipped because no installation hashes were recorded.';
+            }
             echo '<div class="notice notice-success"><p>' . esc_html($message) . '</p></div>';
         }
         $preferred = get_option('ccload_preferred_version', '');
@@ -38,6 +41,9 @@ final class CCLOAD_Backup {
             <input type="hidden" name="action" value="ccload_backup">
             <?php wp_nonce_field('ccload_backup'); ?>
             <button type="submit" name="operation" value="export" class="button">Export JSON</button>
+            <?php if (!get_option(CCLOAD_GitHub_Updater::MANIFEST)) : ?>
+                <p>Library verification requires a release installed with Loader 0.5.0-rc.4 or later. Reselect your release under General to record verified hashes.</p>
+            <?php endif; ?>
             <button type="submit" name="operation" value="repair" class="button">Verify and rebuild assets</button>
             <details>
                 <summary>Restore configuration</summary>
@@ -121,7 +127,14 @@ final class CCLOAD_Backup {
             exit;
         }
         if ($operation === 'repair') {
-            $error = CCLOAD_Storage::recover(true) ? '' : 'Asset verification failed. Check upload permissions.';
+            if (!CCLOAD_Storage::recover(true)) {
+                $error = 'Asset verification failed. Check upload permissions.';
+            } elseif (!get_option(CCLOAD_GitHub_Updater::MANIFEST)) {
+                $operation = 'generated';
+                $error = '';
+            } else {
+                $error = CCLOAD_GitHub_Updater::verify_library();
+            }
         } elseif ($operation === 'import' && ($_POST['confirm'] ?? '') === '1') {
             $file = $_FILES['backup'] ?? [];
             if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name']) ||

@@ -183,5 +183,6 @@ ob_start();
 $admin->render_admin_page();
 check_storage(strpos(ob_get_clean(), 'ccload_preview_nonce') !== false, 'diagnostics form');
 require __DIR__ . '/locations.php';
+require __DIR__ . '/updater.php';
 deactivate_plugins($plugin);
 check_storage(!is_plugin_active($plugin) && CCLOAD_Storage::read() === $state, 'deactivate preserves state');

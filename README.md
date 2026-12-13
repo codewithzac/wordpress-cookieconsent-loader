@@ -1,7 +1,7 @@
 # wordpress-cookieconsent-loader
 A Wordpress plugin to load CookieConsent by Orest Bida.
 
-## 0.5.0-rc.3 · release candidate
+## 0.5.0-rc.4 · release candidate
 
 Use on staging. See [regional selection](REGIONS.md) and [tests](TESTING.md). Upgrading from an earlier 0.4.0 build? Export JSON first and replace the loader ZIP directly. The migration helper is only for 0.3.x.
 
@@ -31,7 +31,7 @@ The editor uses WordPress’s native code editor. Turn off syntax highlighting i
 
 New installations need only the loader ZIP. The database holds a versioned, non-autoloaded configuration snapshot with default and regional JavaScript, stable regional profile IDs, mode, source settings and CSS. Existing display and mapping options remain separate. Generated assets and downloaded libraries use the site's uploads directory under cookieconsent-loader. Local writable storage and public delivery of JS and CSS are required. Never put secrets in those files.
 
-Missing generated files are recreated on subsequent loads. Use **Verify and rebuild assets** to repair corrupt generated files. Reinstall missing library files manually using the version selector. The loader keeps obsolete generated files for seven days before scheduled cleanup. Clear HTML caches after changes. Deactivation preserves data. Uninstall removes plugin-owned settings and assets.
+Missing generated files are recreated on subsequent loads. Use **Verify and rebuild assets** to repair corrupt generated files. Reinstall missing library files manually using the version selector. **Generated files are public.** Never put credentials, private API keys or secrets in JavaScript or CSS. Old files remain accessible to cached pages for at least seven days, until scheduled cleanup runs. Disabling a profile does not delete its files. Clear HTML caches after changes. Deactivation preserves data. Uninstall removes plugin-owned settings and assets.
 
 **Export JSON** includes display settings, mapping, mode, profiles, CSS and the preferred library version. Only restore backups from trusted sources. Imports replace configuration and can publish executable JS. Restoring never downloads the library or changes its installed version. Select the desired release separately. The configuration snapshot is limited to 4 MiB in JSON form, with an 8 MiB file upload ceiling subject to host limits.
 
@@ -84,7 +84,9 @@ This build supports single-site WordPress only. Multisite activation is blocked 
 
 Settings require `manage_options`. Downloading a release also requires `update_plugins` and permission to modify files. CSS editing requires `edit_plugins`. JavaScript and consent mode editing additionally require `unfiltered_html`. WordPress file editing restrictions apply.
 
-On each requested install the loader checks the Git blob IDs for both CDN files against GitHub's distribution directory for the selected tag. If GitHub is unavailable or rate-limits verification, the loader stops before replacing either file, even if jsDelivr is available. Retry later. Existing local files continue to work. A mismatch also stops installation. This verifies agreement between sources and still relies on the upstream repository and GitHub. Previously downloaded files are not retroactively verified. Select the release again to verify and reinstall it.
+On each requested install the loader checks the Git blob IDs for both CDN files against GitHub's distribution directory for the selected tag. If GitHub is unavailable or rate-limits verification, the loader stops before replacing either file, even if jsDelivr is available. Retry later. Existing local files continue to work. A mismatch also stops installation. This verifies agreement between sources and still relies on the upstream repository and GitHub. Before reporting success the installer checks both files on disk and confirms the stored version, timestamp and SHA-256 hashes. If a write fails it attempts to restore both files and the previous metadata. If rollback is incomplete, reinstall the intended release and clear caches before using it.
+
+**Backup & recovery → Verify and rebuild assets** also checks the installed library against its saved hashes without contacting GitHub. A mismatch requires a manual reinstall. For installations predating rc.4, reselect the release once to establish verified hashes. There is no periodic integrity scan.
 
 **Upgrading with WP Consent API active** — Check the Consent mode selector above the JavaScript editor. It defaults to opt-in, even if your previous JavaScript specified opt-out. Select the intended mode and click **Save configuration**. The loader applies that mode to the WP Consent API and overrides the mode passed to CookieConsent.run before the configuration script runs. Without WP Consent API, your JavaScript controls the mode. Deactivating WP Consent API immediately returns control to the JavaScript configuration. For example, a site using opt-in in the selector and opt-out in JavaScript will switch to opt-out. Review both settings before activating or deactivating the integration and clear cached pages.
 

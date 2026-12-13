@@ -1,8 +1,8 @@
-# CookieConsent Loader 0.5.0-rc.3 review
+# CookieConsent Loader 0.5.0-rc.4 review
 
 Build both packages with `python3 build.py`. With the npm package `@wp-playground/cli` installed and wp-playground-cli on PATH, run `python3 tests/run-storage.py`. The tests use disposable sites. Follow the README migration instructions for any existing site.
 
-1. Upload the branch's cookieconsent-loader.zip through WordPress. Check that the plugin version is 0.5.0-rc.3 and the missing library notice appears on a clean install.
+1. Upload the branch's cookieconsent-loader.zip through WordPress. Check that the plugin version is 0.5.0-rc.4 and the missing library notice appears on a clean install.
 2. Select a CookieConsent release and install it. Save the default configuration and confirm the banner appears in a fresh private window. Verify the library URLs use the selected version and the configuration URL contains a content hash.
 3. Enable WP Consent API. Limit display to administrators, map analytics to statistics and save the mapping. Reload and check the display restriction. Change the restriction and confirm the mapping survives. Check both a logged-in administrator and a logged-out visitor with page caching disabled.
 4. On Integrations, map two categories to the same destination and save. Verify both persist. Turn off syntax highlighting in your user profile. Verify plain text editing and manual category entry work. Turn highlighting back on.
@@ -59,3 +59,9 @@ For the JavaScript integration test install jsdom separately and run `node tests
 2. Test Autoptimize aggregation and deferral, LiteSpeed Guest Mode and JS delay, WP Rocket combination and delay separately, Perfmatters defer and delay, and SiteGround combination and async loading. Preserve an unrelated manual exclusion. Check that unrelated scripts can still be optimised.
 3. Clear optimiser and page caches. Test the logged-out page before interacting, including a second cached visit. Verify the default and regional profiles, WP Consent API functions, GPC and a prior explicit choice. Compare with the administrator preview.
 4. Confirm the optimiser settings and CSS are unchanged. Deactivate the optimiser and confirm the corresponding Diagnostics entry disappears.
+
+## Release candidate 4
+
+The storage suite mocks GitHub and CDN responses and blocks individual database writes. It checks first-install cleanup, reinstalling the same release, rollback of both files and metadata, changed CSS detection and a successful retry.
+
+On staging, use **Verify and rebuild assets** before reinstalling an older installation. Confirm it explains the missing hashes. Reinstall the selected library once and repeat verification. No library download should occur during verification.

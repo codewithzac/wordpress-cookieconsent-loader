@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CookieConsent Loader
  * Description: A Wordpress plugin to load <a href="https://cookieconsent.orestbida.com/" target="_blank">CookieConsent by Orest Bida</a>. Syncs the main JS and CSS files from GitHub, and provides editors for the configuration JS and optional custom CSS files. Integrates with the <a href="https://wpconsentapi.org/" target="_blank">WP Consent API</a>.
- * Version: 0.5.0-rc.3
+ * Version: 0.5.0-rc.4
  * Author: <a href="https://github.com/codewithzac" target="_blank">codewithzac</a>
  */
 
@@ -119,6 +119,7 @@ function ccload_uninstall() {
     delete_option(CCLOAD_Regions::OPTION);
     // Remove stored options
     delete_option('ccload_cookieconsent_version');
+    delete_option(CCLOAD_GitHub_Updater::MANIFEST);
     delete_option('ccload_cookieconsent_last_updated');
 
     // Remove transients

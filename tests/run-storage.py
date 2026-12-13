@@ -16,6 +16,7 @@ for capture in (False, True):
         plugin = tmp / 'cookieconsent-loader'
         (output / 'storage.php').write_bytes((root / 'tests/storage.php').read_bytes())
         (output / 'locations.php').write_bytes((root / 'tests/locations.php').read_bytes())
+        (output / 'updater.php').write_bytes((root / 'tests/updater.php').read_bytes())
         flags = "define('CCLOAD_TEST_CAPTURE',true);" if capture else ''
         steps = [
             {'step': 'runPHP', 'code': "<?php define('CCLOAD_TEST_SITE', true); " + flags + " require '/out/storage.php';"},
