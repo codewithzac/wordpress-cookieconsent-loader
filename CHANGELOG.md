@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 — 14 December 2026
+
+- Added an optional startup block for GTM Consent for CookieConsent v0.4.0. Standard startup remains the default.
+- Documented category mappings and [how to update each profile](README.md#gtm-readiness-notification). Existing saved scripts are preserved. GTM users need to enable the readiness notification in each active script unless already configured.
+- Added regression checks for both startup options and WP Consent API synchronisation.
+
 ## 0.5.0 — 13 December 2026
 
 CookieConsent Loader 0.5.0 brings regional profiles, Global Privacy Control and recoverable configuration storage to the stable branch. This entry covers changes since 0.3.1, including the 0.3.2 and 0.4.0 development builds.

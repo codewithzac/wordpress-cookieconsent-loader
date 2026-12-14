@@ -2,7 +2,7 @@
 
 Load [CookieConsent by Orest Bida](https://cookieconsent.orestbida.com/) with a default configuration, optional regional profiles and optional WP Consent API synchronisation.
 
-**Version 0.5.0** · [Changelog](CHANGELOG.md) · [Regional configuration](REGIONS.md) · [Testing](TESTING.md)
+**Version 0.5.1** · [Changelog](CHANGELOG.md) · [Regional configuration](REGIONS.md) · [Testing](TESTING.md)
 
 > [!WARNING]
 > **Upgrading from 0.3.x?** Capture your configuration **before** replacing the plugin. Follow the [migration steps](#upgrading-from-03x-including-the-regional-preview) below. WordPress can delete the old configuration files during an update.
@@ -12,6 +12,8 @@ Load [CookieConsent by Orest Bida](https://cookieconsent.orestbida.com/) with a 
 Use the installation ZIP above. GitHub’s automatic source archives contain the entire development repository. The loader requires a single-site WordPress installation with writable, web-accessible uploads. CookieConsent is downloaded separately during setup.
 
 **Upgrading from a 0.4.0 build or a 0.5.0 release candidate?** Export JSON first, replace the loader ZIP directly and clear your caches. Skip the migration helper. Check each profile’s JavaScript mode and your initial PHP fallback.
+
+**Upgrading from 0.5.0?** Export a JSON backup, install the new ZIP over the existing plugin and clear page and optimisation caches. Saved scripts are preserved. If you use GTM Consent for CookieConsent v0.4.0, [check each profile](#gtm-readiness-notification).
 
 ### New installation
 
@@ -142,3 +144,30 @@ Choose one startup option in each active profile. The [bundled configuration](co
 - **Option 2** supports the updated GTM Consent for CookieConsent template. Comment out the single run call in Option 1 and remove the surrounding `/*` and `*/` lines from Option 2. It sets `window.cookieConsentReady` and pushes `cookieconsent_ready` after initialisation.
 
 Both options keep WP Consent API synchronisation and the existing `onFirstConsent` and `onChange` dataLayer events. Saved configurations are unchanged. If you already use the GTM startup block, keep it as your only run call.
+
+### Using GTM Consent for CookieConsent v0.4.0
+
+Install CookieConsent 3.2.0 or later. In **Default configuration** and each enabled **Regional profile**, replace only the original `CookieConsent.run(ccConfig);` line with the following block. Keep your existing configuration object name, callbacks and WP Consent API calls. Skip profiles that already have this block.
+
+```js
+CookieConsent.run(ccConfig).then(function (result) {
+  if (result === false) return;
+  window.cookieConsentReady = true;
+  window.dataLayer = window.dataLayer || [];
+  window.dataLayer.push({ event: 'cookieconsent_ready' });
+});
+```
+
+Save each edited profile and clear caches. In GTM, follow the [v0.4.0 installation guide](https://github.com/codewithzac/gtm-consent-for-cookieconsent/blob/v0.4.0/README.md). Use Consent Initialisation and a Custom Event trigger matching `^(cookieconsent_ready|onFirstConsent|onChange)$` with regex enabled. Set the consent tag to **Once per event**. GTM publishes `consent_ready` and `consent_update`. Leave those events out of the consent tag triggers.
+
+| Google consent type | CookieConsent category |
+| --- | --- |
+| `security_storage` | `necessary` |
+| `analytics_storage` | `analytics` |
+| `ad_storage`, `ad_user_data`, `ad_personalization` | `marketing` (one row per type) |
+| `functionality_storage` | `functionality` (custom profiles) |
+| `personalization_storage` | `personalisation` (custom profiles) |
+
+Match the exact keys used in your scripts. The bundled profile includes only the first three categories. A mapped category missing from the active profile stays denied. The legacy Strictly Necessary row does not set `security_storage`.
+
+In Tag Assistant, check for one `cookieconsent_ready` and one `consent_ready` per page. Change a preference and look for `consent_update`. Reload to verify the saved choice is reflected in `consent_ready`.

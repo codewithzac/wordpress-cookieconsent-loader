@@ -1,0 +1,44 @@
+name: Publish Loader maintenance release
+on:
+  push:
+    branches: [main]
+    paths: [cookieconsent-loader.zip]
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'codewithzac/wordpress-cookieconsent-loader' && startsWith(github.event.head_commit.message, 'Release CookieConsent Loader 0.5.')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check sources and packages
+        run: |
+          set -eu
+          find cookieconsent-loader migration -name '*.php' -print0 | xargs -0 -n1 php -l
+          node tests/diagnostics.cjs
+          node tests/locations.cjs
+          python3 build.py
+          git diff --exit-code -- '*.zip'
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path('cookieconsent-loader/cookieconsent-loader.php').read_text()
+          version = re.search(r'^ \* Version: (0\.5\.[1-9][0-9]*)$', source, re.M)[1]
+          heading, notes = Path('CHANGELOG.md').read_text().split('\n## ')[1].split('\n', 1)
+          if heading.split()[0] != version or not notes.strip():
+              raise SystemExit('Check changelog')
+          Path('/tmp/version').write_text(version)
+          Path('/tmp/notes').write_text(notes.replace('(README.md#', f'(https://github.com/codewithzac/wordpress-cookieconsent-loader/blob/{version}/README.md#'))
+          PY
+      - name: Publish verified packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(cat /tmp/version)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "$version" --target "$GITHUB_SHA" --title "CookieConsent Loader $version" --notes-file /tmp/notes cookieconsent-loader.zip ccload-migration.zip
